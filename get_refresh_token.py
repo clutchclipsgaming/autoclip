@@ -17,7 +17,9 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from google_auth_oauthlib.flow import Flow
 
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
+# youtube.force-ssl lets scripts/set_branding.py change the channel description, keywords and banner.
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly",
+          "https://www.googleapis.com/auth/youtube.force-ssl"]
 PORT = 8765
 REDIRECT = f"http://localhost:{PORT}/"
 

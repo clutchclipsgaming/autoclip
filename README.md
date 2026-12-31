@@ -1,5 +1,9 @@
 # Clutch Clips Gaming - free clip autopilot
 
+> **Start with [RUNBOOK.md](RUNBOOK.md).** It is the single source of truth for the whole business:
+> rules, accounts, branding, content strategy, campaign rules, daily/weekly checklists, automation setup,
+> monetization, payouts, troubleshooting and current status. This README only covers the autopilot code.
+
 Finds the most-viewed recent Twitch clips of streamers who allow clipping, turns them into vertical
 1080x1920 Shorts (face-tracked crop or blurred-background fit, burned word-level captions, a hook line
 for the first ~2 s, "@Streamer" credit), writes title/description/tags, uploads to YouTube, records what
@@ -18,7 +22,10 @@ or AI involvement. Everything used is free.
    ~3 s segments; if faces are rarely found it uses the full frame over a blurred background.
 5. Uploads to YouTube (public, not made for kids, category Gaming), optionally publishes the same file as
    an Instagram Reel, marks the clip used, appends to `state/log.md`.
-6. Sends a summary (posted URLs, problems) to ntfy.sh if `NTFY_TOPIC` is set.
+6. Sends one ntfy.sh notification per upload (title, video link, privacy warning if YouTube kept it
+   private, and which Content Rewards campaign it may qualify for, with the 30-minute submission
+   reminder), then a run summary, if `NTFY_TOPIC` is set. Every upload is also recorded in
+   `state/log.md` and `state/uploads.jsonl`, which CI commits back.
 
 State is saved after every upload, so a crash cannot cause the same clip to be posted twice.
 `uploads.max_per_day` (default 6) caps uploads per UTC day across all runs.
@@ -36,6 +43,11 @@ autoclip/youtube.py         YouTube Data API upload
 autoclip/instagram.py       optional Instagram Reels publishing
 autoclip/notify.py          ntfy.sh notifications
 get_refresh_token.py        one-time helper to mint the YouTube refresh token
+RUNBOOK.md                  full operating manual for the business
+branding/                   logo, banner, generator script, description/keywords/bio text
+scripts/set_branding.py     apply channel description, keywords and banner via the YouTube API
+autoclip/campaigns.py       campaign registry used for notification hints
+state/uploads.jsonl         one JSON record per upload (created on first upload)
 state/posted.json           used/skipped clips (committed back by CI)
 state/log.md                log of posted URLs
 .github/workflows/autoclip.yml   GitHub Actions workflow
@@ -142,3 +154,11 @@ Each clip writes `NN_*.mp4`, `NN_*.json` (full record) and `NN_*.metadata.txt`.
   state commits count as activity, so this only matters if runs stop posting.
 - Scheduled runs can start several minutes late; that does not matter here.
 - Source is Twitch only, because YouTube downloads are blocked from cloud IPs.
+
+## Channel branding
+`python scripts/set_branding.py [--dry-run] [--force-banner]` sets the channel description and keywords
+from `branding/branding.yaml` and uploads `branding/banner.png` (channelBanners.insert, then
+channels.update brandingSettings). It is idempotent and refuses to touch any channel other than
+Clutch Clips Gaming. The refresh token needs the `youtube.force-ssl` scope, which `get_refresh_token.py`
+requests. The avatar cannot be set via the API: upload `branding/logo.png` in YouTube Studio.
+On GitHub, run it manually: Actions > autoclip > Run workflow > task = branding.

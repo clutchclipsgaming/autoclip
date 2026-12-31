@@ -2,7 +2,14 @@
 import os, time
 from .common import log
 
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
+# Scopes requested when the refresh token is minted (get_refresh_token.py):
+#   youtube.upload     - upload videos
+#   youtube.readonly   - check which channel the token belongs to
+#   youtube.force-ssl  - manage the channel (description, keywords, banner) and read video status
+# The refresh call below deliberately passes scopes=None so tokens minted with either the old set
+# (upload + readonly) or the new set keep working.
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly",
+          "https://www.googleapis.com/auth/youtube.force-ssl"]
 
 
 class QuotaExceeded(Exception):
@@ -16,7 +23,7 @@ def credentials_from_env():
     if missing:
         raise RuntimeError("missing YouTube secrets: " + ", ".join(missing))
     return Credentials(None, refresh_token=refresh, client_id=cid, client_secret=secret,
-                       token_uri="https://oauth2.googleapis.com/token", scopes=SCOPES)
+                       token_uri="https://oauth2.googleapis.com/token", scopes=None)
 
 
 def youtube_client():
@@ -66,3 +73,19 @@ def upload(yt, path, meta, ucfg):
             raise
     vid = response["id"]
     return vid, f"https://youtube.com/shorts/{vid}"
+
+
+def video_privacy(yt, vid):
+    """Return the privacy status YouTube actually stored ("public", "private", ...), or "unknown".
+
+    Uploads from a Google Cloud project that has not passed YouTube's API audit are locked to private
+    even when public was requested, so the caller can warn about it.
+    """
+    try:
+        r = yt.videos().list(part="status", id=vid).execute()
+        items = r.get("items", [])
+        if items:
+            return items[0].get("status", {}).get("privacyStatus", "unknown")
+    except Exception as e:
+        log(f"could not read privacy status of {vid}: {str(e)[:150]}")
+    return "unknown"

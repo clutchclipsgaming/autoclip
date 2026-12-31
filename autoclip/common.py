@@ -49,7 +49,7 @@ def append_log(lines):
     new = not os.path.exists(LOG_PATH)
     with open(LOG_PATH, "a") as f:
         if new:
-            f.write("# Posted clips log\n\n| Time (UTC) | Streamer | Title | YouTube | Instagram | Source clip |\n|---|---|---|---|---|---|\n")
+            f.write("# Posted clips log\n\n| Time (UTC) | Streamer | Title | YouTube | Instagram | Source clip | Campaign | Privacy |\n|---|---|---|---|---|---|---|---|\n")
         for ln in lines:
             f.write(ln + "\n")
 

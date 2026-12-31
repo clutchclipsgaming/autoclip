@@ -7,7 +7,7 @@ from .common import ROOT, log
 MARKER = os.path.join(ROOT, "out", ".notified")
 
 
-def notify(message, title="Clutch Clips autopilot", priority=None, tags=None):
+def notify(message, title="Clutch Clips autopilot", priority=None, tags=None, click=None, actions=None):
     topic = os.environ.get("NTFY_TOPIC", "").strip()
     if not topic:
         return False
@@ -17,6 +17,10 @@ def notify(message, title="Clutch Clips autopilot", priority=None, tags=None):
         headers["Priority"] = priority
     if tags:
         headers["Tags"] = tags
+    if click:
+        headers["Click"] = click      # tapping the notification opens this URL
+    if actions:
+        headers["Actions"] = actions  # e.g. "view, Open video, https://..."
     try:
         r = requests.post(f"{server}/{topic}", data=message.encode("utf-8"), headers=headers, timeout=20)
         r.raise_for_status()

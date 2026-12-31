@@ -14,6 +14,8 @@ from .source import download_clip, gather_candidates
 from .edit import render, transcribe
 from .metadata import make_metadata, transcript_text
 from .notify import notify
+from .campaigns import campaign_hint, campaign_label
+from .uploadlog import append_upload_record
 
 
 def parse_args():
@@ -155,6 +157,10 @@ def main():
                 produced -= 1
                 continue
             record["youtube_id"], record["youtube_url"] = vid, url
+            privacy = youtube.video_privacy(yt, vid)
+            record["privacy"] = privacy
+            if privacy not in ("public", "unknown"):
+                failures.append(f"{url} is {privacy}, not public (API audit pending? see RUNBOOK troubleshooting)")
             ig_url = ""
             if ig_enabled:
                 try:
@@ -170,7 +176,19 @@ def main():
             state["used"][slug] = {"status": "posted", "posted_at": posted_at, "streamer": clip["login"],
                                    "title": meta["title"], "youtube": url, "instagram": ig_url, "source": clip["url"]}
             state_changed = True
-            log_lines.append(f"| {posted_at[:16].replace('T', ' ')} | {clip['display']} | {meta['title'].replace('|', '/')} | {url} | {ig_url or '-'} | {clip['url']} |")
+            camp = campaign_label(clip["login"])
+            record["campaign"] = camp
+            log_lines.append(f"| {posted_at[:16].replace('T', ' ')} | {clip['display']} | {meta['title'].replace('|', '/')} | {url} | {ig_url or '-'} | {clip['url']} | {camp} | {privacy} |")
+            append_upload_record({"posted_at": posted_at, "streamer": clip["login"], "title": meta["title"],
+                                  "youtube": url, "instagram": ig_url or None, "source": clip["url"],
+                                  "campaign": camp, "privacy": privacy, "submitted_to_campaign": False})
+            # one phone notification per upload, with the link and the campaign it may qualify for
+            msg = f"{meta['title']}\n{url}" + (f"\nIG: {ig_url}" if ig_url else "")
+            if privacy not in ("public", "unknown"):
+                msg += f"\nWARNING: YouTube stored it as {privacy}, not public."
+            msg += "\n" + campaign_hint(clip["login"])
+            notify(msg, title=f"Posted: {clip['display']} clip", tags="clapper", click=url,
+                   actions=f"view, Open video, {url}", priority="high" if privacy not in ("public", "unknown") else None)
             # persist after every upload so a later crash cannot cause a duplicate post
             save_state(state)
             if log_lines:
