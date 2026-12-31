@@ -1,0 +1,46 @@
+# Clutch Clips Gaming - autopilot configuration
+channel_name: "Clutch Clips Gaming"
+
+# Streamers who openly allow clipping. "login" is the Twitch channel name.
+streamers:
+  - login: lacy
+    display: "Lacy"
+    tags: ["lacy", "lacy clips"]
+  - login: yourragegaming
+    display: "YourRAGE"
+    tags: ["yourrage", "yourrage clips"]
+
+source:
+  ranges: ["7d", "24hr"]      # tried in order, results merged
+  playlist_limit: 40          # top clips to read per streamer per range
+  min_duration: 15            # preferred window (seconds)
+  max_duration: 58
+  hard_min_duration: 10       # outside the preferred window but still usable: lower priority
+  hard_max_duration: 60
+  max_candidates_to_check: 15 # downloads+transcripts attempted per run before giving up
+  download_format: "best[height<=1080]/best"
+
+uploads:
+  per_run: 3                  # uploads per run (YouTube quota allows ~6/day)
+  max_per_day: 6              # hard cap across all runs in one UTC day
+  privacy_status: "public"    # public | unlisted | private
+  category_id: "20"           # 20 = Gaming
+  made_for_kids: false
+
+render:
+  whisper_model: "small.en"
+  layout: "auto"              # auto | crop | fit
+  hook_seconds: 2.2
+  crf: 21
+  preset: "veryfast"
+  max_caption_words: 3
+
+metadata:
+  hashtags: ["#shorts", "#gaming", "#twitchclips"]
+  base_tags: ["shorts", "gaming", "twitch clips", "funny moments", "clutch clips gaming"]
+  description_footer: "Follow Clutch Clips Gaming for daily gaming clips."
+
+instagram:
+  enabled: false              # also needs IG_USER_ID and IG_ACCESS_TOKEN secrets
+  api_version: "v21.0"
+  release_tag: "ig-media"     # temporary public GitHub Release used to host the video

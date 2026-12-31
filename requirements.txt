@@ -1,0 +1,13 @@
+yt-dlp==2026.12.12
+curl_cffi==0.17.1
+faster-whisper==1.2.1
+av<16
+ctranslate2==4.9.5
+PyYAML>=6.0
+requests>=2.31
+opencv-python-headless>=4.8,<5
+numpy<3
+google-api-python-client>=2.100
+google-auth>=2.23
+google-auth-oauthlib>=1.1
+google-auth-httplib2>=0.2

@@ -1,0 +1,62 @@
+# One entry per line. Plain words match whole words (case-insensitive).
+# Prefix with "re:" for a regular expression. Lines starting with # are comments.
+# --- slurs / hate ---
+nigger
+nigga
+niggas
+faggot
+fag
+retard
+retarded
+tranny
+chink
+spic
+kike
+wetback
+beaner
+towelhead
+gook
+re:\bnazi
+# --- sexual ---
+porn
+porno
+pornhub
+onlyfans
+nude
+nudes
+naked
+sex
+sexy
+horny
+boobs
+tits
+dick
+cock
+pussy
+blowjob
+handjob
+cum
+orgasm
+hentai
+nsfw
+thot
+slut
+whore
+milf
+# --- gambling ---
+gambling
+gamble
+casino
+slots
+slot machine
+stake
+stake.com
+roulette
+blackjack
+poker
+betting
+sportsbook
+jackpot
+wager
+creaming
+asmrist

@@ -1,0 +1,101 @@
+name: autoclip
+
+on:
+  schedule:
+    - cron: "0 0 * * *"   # 00:00 UTC = 09:00 JST = 7 PM US Eastern (previous day)
+    - cron: "0 2 * * *"   # 02:00 UTC = 11:00 JST = 9 PM US Eastern (previous day)
+  workflow_dispatch:
+    inputs:
+      uploads:
+        description: "Clips to upload this run"
+        required: false
+        default: "3"
+      dry_run:
+        description: "Render only, do not upload"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # commit state back + create temporary release assets for Instagram
+
+concurrency:
+  group: autoclip
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install ffmpeg and fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Cache Whisper model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-small-en-v1
+
+      - name: Run pipeline
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_EXPECTED_CHANNEL_ID: ${{ vars.YT_EXPECTED_CHANNEL_ID }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          UPLOADS_PER_RUN: ${{ github.event.inputs.uploads || '3' }}
+        run: |
+          rm -f out/.notified
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            python -m autoclip.run --dry-run --out out/run
+          else
+            python -m autoclip.run --out out/run
+          fi
+
+      - name: Notify failure
+        if: failure()
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python -m autoclip.notify "Clutch Clips autopilot" "GitHub run failed. See ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
+
+      - name: Upload rendered clips as artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoclip-${{ github.run_number }}
+          path: out/run/
+          retention-days: 3
+          if-no-files-found: ignore
+
+      - name: Commit state back
+        if: ${{ always() && github.event.inputs.dry_run != 'true' }}
+        run: |
+          git config user.name "autoclip-bot"
+          git config user.email "autoclip-bot@users.noreply.github.com"
+          git add state/
+          if git diff --cached --quiet; then
+            echo "state unchanged"
+            exit 0
+          fi
+          git commit -m "autoclip: update state [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && break
+            sleep 5
+          done

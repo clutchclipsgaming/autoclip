@@ -1,0 +1,68 @@
+"""YouTube Data API v3 upload using an OAuth refresh token from environment secrets."""
+import os, time
+from .common import log
+
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
+
+
+class QuotaExceeded(Exception):
+    pass
+
+
+def credentials_from_env():
+    from google.oauth2.credentials import Credentials
+    cid, secret, refresh = (os.environ.get(k, "").strip() for k in ("YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN"))
+    missing = [k for k, v in zip(("YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN"), (cid, secret, refresh)) if not v]
+    if missing:
+        raise RuntimeError("missing YouTube secrets: " + ", ".join(missing))
+    return Credentials(None, refresh_token=refresh, client_id=cid, client_secret=secret,
+                       token_uri="https://oauth2.googleapis.com/token", scopes=SCOPES)
+
+
+def youtube_client():
+    from googleapiclient.discovery import build
+    return build("youtube", "v3", credentials=credentials_from_env(), cache_discovery=False)
+
+
+def check_channel(yt):
+    """Return (channel id, title) of the channel this token uploads to."""
+    r = yt.channels().list(part="snippet", mine=True).execute()
+    items = r.get("items", [])
+    if not items:
+        return None, None
+    return items[0]["id"], items[0]["snippet"]["title"]
+
+
+def upload(yt, path, meta, ucfg):
+    from googleapiclient.errors import HttpError
+    from googleapiclient.http import MediaFileUpload
+    body = {
+        "snippet": {"title": meta["title"], "description": meta["description"], "tags": meta["tags"],
+                    "categoryId": str(ucfg.get("category_id", "20"))},
+        "status": {"privacyStatus": ucfg.get("privacy_status", "public"),
+                   "selfDeclaredMadeForKids": bool(ucfg.get("made_for_kids", False))},
+    }
+    media = MediaFileUpload(path, mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True)
+    req = yt.videos().insert(part="snippet,status", body=body, media_body=media)
+    response, errors = None, 0
+    while response is None:
+        try:
+            status, response = req.next_chunk()
+            if status:
+                log(f"upload {int(status.progress() * 100)}%")
+        except HttpError as e:
+            reason = ""
+            try:
+                import json
+                reason = json.loads(e.content.decode()).get("error", {}).get("errors", [{}])[0].get("reason", "")
+            except Exception:
+                pass
+            if reason in ("quotaExceeded", "uploadLimitExceeded", "dailyLimitExceeded"):
+                raise QuotaExceeded(reason)
+            if e.resp.status in (500, 502, 503, 504) and errors < 5:
+                errors += 1
+                time.sleep(2 ** errors)
+                continue
+            raise
+    vid = response["id"]
+    return vid, f"https://youtube.com/shorts/{vid}"
