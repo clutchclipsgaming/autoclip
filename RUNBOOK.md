@@ -389,6 +389,7 @@ autoclip/notify.py          ntfy.sh notifications
 autoclip/uploadlog.py       state/uploads.jsonl writer
 get_refresh_token.py        one-time helper to mint the YouTube refresh token
 state/posted.json           used/skipped clips (committed back by CI)
+                            add manual posts here too; see README.md, Recording clips posted outside the autopilot
 state/log.md                table of posted clips (time UTC, streamer, title, links, campaign, privacy)
 state/uploads.jsonl         one JSON record per upload, incl. campaign and submission flag
 state/branding.json         record of applied branding (created by set_branding.py)

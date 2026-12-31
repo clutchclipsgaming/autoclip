@@ -16,6 +16,7 @@ from .metadata import make_metadata, transcript_text
 from .notify import notify
 from .campaigns import campaign_hint, campaign_label
 from .uploadlog import append_upload_record
+from .dedupe import find_duplicate
 
 
 def parse_args():
@@ -114,6 +115,14 @@ def main():
                 state["used"][slug] = {"status": "skipped", "reason": "transcript blocklist", "at": now.isoformat(timespec="seconds")}
                 state_changed = True
             continue
+        duplicate = None if a.ignore_state else find_duplicate(text, clip["login"], state)
+        if duplicate:
+            log(f"skip {label}: transcript duplicates posted clip {duplicate}")
+            if not a.dry_run:
+                state["used"][slug] = {"status": "skipped", "reason": f"duplicate of {duplicate}", "at": now.isoformat(timespec="seconds")}
+                state_changed = True
+                save_state(state)
+            continue
         t_transcribe = time.time() - tt
         n_words = sum(len(s.get("words", [])) for s in segments)
         if n_words < 3:
@@ -174,7 +183,7 @@ def main():
                     log(f"Instagram publish failed (YouTube upload kept): {e}")
             posted_at = utcnow().isoformat(timespec="seconds")
             state["used"][slug] = {"status": "posted", "posted_at": posted_at, "streamer": clip["login"],
-                                   "title": meta["title"], "youtube": url, "instagram": ig_url, "source": clip["url"]}
+                                   "title": meta["title"], "youtube": url, "instagram": ig_url, "source": clip["url"], "transcript": text}
             state_changed = True
             camp = campaign_label(clip["login"])
             record["campaign"] = camp

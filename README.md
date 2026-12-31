@@ -18,6 +18,7 @@ or AI involvement. Everything used is free.
    "a", "lmao", "wwwww", etc.
 3. Downloads each candidate, transcribes it with faster-whisper (small.en, int8, CPU), and skips it if the
    transcript hits the blocklist or has almost no speech.
+   It also skips a clip if its transcript substantially matches a previously posted clip of the same streamer.
 4. Renders the Short: OpenCV finds faces in sampled frames and the 9:16 crop follows the main face in
    ~3 s segments; if faces are rarely found it uses the full frame over a blurred background.
 5. Uploads to YouTube (public, not made for kids, category Gaming), optionally publishes the same file as
@@ -28,6 +29,14 @@ or AI involvement. Everything used is free.
    `state/log.md` and `state/uploads.jsonl`, which CI commits back.
 
 State is saved after every upload, so a crash cannot cause the same clip to be posted twice.
+
+### Recording clips posted outside the autopilot
+After every manual post, add an entry to `state/posted.json` under `used` and push the change before
+the next scheduled run. Use the Twitch clip slug as the key, or a unique key such as `manual-<YouTube ID>`
+when the post came from a full stream recording. Set `status` to `posted`, `streamer` to the channel login,
+`posted_at` to the UTC date or timestamp, and `transcript` to the spoken words, so other clips of the same
+moment are also skipped. Include the YouTube and Instagram links and add the post to `state/log.md` too.
+The three manually posted clips from December 31, 2026 are already recorded.
 `uploads.max_per_day` (default 6) caps uploads per UTC day across all runs.
 
 ## Files
