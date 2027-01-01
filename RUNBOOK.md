@@ -673,9 +673,9 @@ Long videos earn much more per view than Shorts, and videos of 8+ minutes can ca
   (00:00 and 02:00 UTC, 2 Shorts each) are unchanged. Manual run: Actions > autoclip > Run workflow > task = compilation
   (tick `dry_run` to render without uploading). Local: `python -m autoclip.compilation --dry-run --out out/compilation`.
 - **Clips:** the last 7 days of Twitch clips from Lacy (about 70%) and YourRAGE. Clips we posted as Shorts are ranked by
-  our own Shorts views first, the rest by Twitch views; clips used in an earlier compilation go last. Blocklisted,
+  our own Shorts views first (Shorts under 24 h old are ignored), the rest by Twitch views; clips used in an earlier compilation go last. Blocklisted,
   speechless, face-poor and duplicate clips (same transcript as a posted Short or another chosen clip) are skipped.
-  Up to 15 clips are chosen to fill 8-12 minutes.
+  About 15 clips are chosen, and up to 18 if needed to fill 8-12 minutes.
 - **Video:** 1920x1080, branded intro card with the logo, a countdown from #N to #1 with a rank card and a short
   context caption per clip, burned-in speech captions (source captions masked), fades between parts, and a subscribe
   outro. Audio is loudness-normalised to -14 LUFS (two-pass).

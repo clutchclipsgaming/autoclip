@@ -26,7 +26,8 @@ DEFAULTS = {
     "enabled": True,
     "min_minutes": 8.0,          # 8+ minutes allows mid-roll ads
     "max_minutes": 12.0,
-    "max_clips": 15,
+    "max_clips": 18,             # more clips are added (up to this) until the video reaches min_minutes
+    "target_clips": 15,
     "min_clips": 6,
     "candidates_per_streamer": 40,
     "max_candidates_to_check": 30,
@@ -37,6 +38,8 @@ DEFAULTS = {
     "crf": 21,
     "loudness_lufs": -14,
 }
+MIN_OWN_AGE_HOURS = 24
+
 STREAMER_LINKS = {"lacy": "https://www.twitch.tv/lacy", "yourragegaming": "https://www.twitch.tv/yourragegaming"}
 CAMPAIGN_TAGS = {"lacy": "#Lacy", "yourragegaming": "#YourRAGE"}
 
@@ -86,6 +89,9 @@ def own_performance(state):
     out = {}
     for slug, vid in pairs:
         if slug and vid and vid in stats and "views" in stats[vid]:
+            # Very new Shorts (a few hours old) have no meaningful view count yet.
+            if float(stats[vid].get("age_hours") or 0) < MIN_OWN_AGE_HOURS:
+                continue
             out[slug] = max(out.get(slug, 0), int(stats[vid]["views"]))
     return out
 
@@ -152,11 +158,35 @@ def similar(text_a, text_b):
     return shared >= 6 and shared / min(len(a), len(b)) >= 0.35
 
 
+SENSITIVE = re.compile(r"\b(autis\w*|down syndrome|suicid\w*|rape\w*)\b", re.I)
+
+
+def transcript_caption(segments, max_words=7):
+    """Short caption from the clip's first confident sentence, cut at a sentence end when possible."""
+    words = [w for s in segments for w in s.get("words", []) if float(w.get("p", 1)) >= 0.5]
+    picked = []
+    for w in words:
+        tok = clean_text(w["word"])
+        if not tok:
+            continue
+        picked.append(tok)
+        if len(picked) >= 3 and re.search(r"[.!?]$|\.\.\.$", w["word"].strip()):
+            break
+        if len(picked) >= max_words:
+            break
+    t = clean_text(" ".join(picked)).strip(" .,!?")
+    if len(t.split()) < 3 or SENSITIVE.search(t):
+        return ""
+    return t
+
+
 def context_caption(clip, segments):
     t = clean_text(clip.get("title", ""))
-    if title_is_weak(t):
-        t = clean_text(phrase_from_transcript(segments) or "") or clip.get("display", "")
+    if title_is_weak(t) or len(t) < 6 or not re.search(r"[a-zA-Z]{3}", t):
+        t = transcript_caption(segments) or f"{clip.get('display', '')} moment"
     t = t.strip(" .")
+    if SENSITIVE.search(t):
+        t = f"{clip.get('display', '')} moment"
     if len(t) > 48:
         t = t[:48].rsplit(" ", 1)[0] + "..."
     return t[:1].upper() + t[1:]
@@ -168,7 +198,8 @@ def select_clips(cfg, cc, state, work, blocklist, model_name, ignore_previous=Fa
     ranked = rank_candidates(list_week_clips(cfg, cc), own, compiled)
     log(f"compilation: {len(ranked)} clips from the last 7 days; own-Short performance known for "
         f"{sum(1 for c in ranked if c['slug'] in own)}")
-    n_target = int(cc["max_clips"])
+    n_target = int(cc.get("target_clips", 15))
+    n_max = max(n_target, int(cc["max_clips"]))
     targets = streamer_targets(ranked, cc, n_target)
     max_total = float(cc["max_minutes"]) * 60 - INTRO_S - OUTRO_S
     min_total = float(cc["min_minutes"]) * 60 - INTRO_S - OUTRO_S
@@ -185,12 +216,12 @@ def select_clips(cfg, cc, state, work, blocklist, model_name, ignore_previous=Fa
     # Pass 1 respects the streamer mix; pass 2 fills from anyone if the mix or length can't be met.
     for strict in (True, False):
         progressed = True
-        while progressed and len(chosen) < n_target and checked < int(cc["max_candidates_to_check"]):
+        while progressed and len(chosen) < n_max and checked < int(cc["max_candidates_to_check"]):
             progressed = False
             for login in order:
-                if len(chosen) >= n_target or checked >= int(cc["max_candidates_to_check"]):
+                if len(chosen) >= n_max or checked >= int(cc["max_candidates_to_check"]):
                     break
-                if strict and counts.get(login, 0) >= targets.get(login, 0):
+                if strict and len(chosen) < n_target and counts.get(login, 0) >= targets.get(login, 0):
                     continue
                 if not strict and total() >= min_total and len(chosen) >= int(cc["min_clips"]):
                     break
@@ -225,8 +256,9 @@ def select_clips(cfg, cc, state, work, blocklist, model_name, ignore_previous=Fa
                     if sum(len(s.get("words", [])) for s in segments) < 3:
                         rejected.append((label, "almost no speech")); continue
                     dup = find_duplicate(text, login, state)
+                    # Clips already posted as Shorts are fine here; only repeats inside this compilation are skipped.
                     if any(similar(text, c["transcript"]) for c in chosen if c["login"] == login):
-                        dup = dup or "another selected clip"
+                        rejected.append((label, f"duplicate moment ({dup or 'another selected clip'})")); continue
                     dur = duration_of(src)
                     use = min(dur, 60.0)
                     if total() + use + CARD_S > max_total:
@@ -253,13 +285,24 @@ def select_clips(cfg, cc, state, work, blocklist, model_name, ignore_previous=Fa
 
 
 def countdown_order(chosen):
-    """Worst-to-best so the video counts down to #1. Score: our Short views when known, else Twitch views."""
-    known = [c for c in chosen if c.get("own_views") is not None]
-    unknown = [c for c in chosen if c.get("own_views") is None]
-    unknown.sort(key=lambda c: c["views"])
-    known.sort(key=lambda c: c["own_views"])
-    # Unknown (Twitch-ranked) clips open the countdown; clips proven on our channel close it.
-    return unknown + known
+    """Worst-to-best so the video counts down to #1.
+
+    Base score: Twitch views relative to the best clip of the same streamer in this compilation.
+    Clips whose own Short has views form the top group (toward #1), ordered by our Short views;
+    a Short with 0 views gets no boost.
+    """
+    top = {}
+    for c in chosen:
+        top[c["login"]] = max(top.get(c["login"], 0), c["views"])
+    best_own = max([c["own_views"] for c in chosen if c.get("own_views")] or [0])
+
+    def score(c):
+        base = c["views"] / top[c["login"]] if top.get(c["login"]) else 0
+        if c.get("own_views") and best_own:
+            # Proven on our channel: ranks in the top group, ordered by our Short views.
+            return 1.0 + c["own_views"] / best_own
+        return base
+    return sorted(chosen, key=score)
 
 
 # ---------------------------------------------------------------- rendering
@@ -274,8 +317,8 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Cap,Anton,72,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,6,3,2,80,80,70,1
-Style: Rank,Anton,120,&H0000E6FF,&H000000FF,&H00000000,&H90000000,0,0,0,0,100,100,1,0,1,8,4,7,0,0,0,1
-Style: Ctx,Anton,58,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,2,0,3,16,0,7,0,0,0,1
+Style: Rank,Anton,120,&H0000E6FF,&H000000FF,&H00101010,&HC0101010,0,0,0,0,100,100,1,0,3,10,0,7,0,0,0,1
+Style: Ctx,Anton,58,&H00FFFFFF,&H000000FF,&H00101010,&HC0101010,0,0,0,0,100,100,2,0,3,12,0,7,0,0,0,1
 Style: Who,Anton,44,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,4,2,9,0,0,0,1
 Style: Card,Anton,230,&H0000E6FF,&H000000FF,&H00000000,&H90000000,0,0,0,0,100,100,2,0,1,10,6,5,60,60,0,1
 Style: CardSub,Anton,70,&H00FFFFFF,&H000000FF,&H00000000,&H90000000,0,0,0,0,100,100,2,0,1,6,3,5,60,60,0,1
