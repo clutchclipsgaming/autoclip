@@ -98,7 +98,7 @@ All accounts use the Google account **clipitup2655@gmail.com**. Passwords and re
 | Instagram | **@clutchclipsgaming1**, https://www.instagram.com/clutchclipsgaming1/ | Creator account, category "Gaming video creator" (hidden). No phone, no Facebook linked. Login in the owner's vault. An "ad account restricted from advertising" email affects ads only, not posting. |
 | Content Rewards | user **clipit-ujxg**, display name Clutch Clips Gaming, https://contentrewards.com/c/earnings | YouTube and Instagram connected. Earnings $0 so far; no payout method added yet. |
 | TikTok | - | **On hold.** Sign-up said "Sorry, looks like you're not eligible for TikTok" (likely tied to an older account). **Do not retry with a different birthday** or other details; that risks a ban. Revisit only via TikTok's official feedback route if ever needed. |
-| GitHub | account creation being retried (Dec 31, 2026) | Preferred automation host (free, no card). Earlier sign-up was blocked by DataDome. Once the account exists, the repo will be pushed as a **public** repo: https://github.com/<pending>/autoclip . |
+| GitHub | account creation being retried (Dec 31, 2026) | Preferred automation host (free, no card). Earlier sign-up was blocked by DataDome. Once the account exists, the repo will be pushed as a **public** repo: https://github.com/clutchclipsgaming/autoclip . |
 | GitLab | account exists, not usable | Identity verification demanded a credit card -> **skipped** (rule 3). |
 | ntfy.sh | topic not created yet | Free phone notifications; topic name goes in CI secret `NTFY_TOPIC`. |
 | Phone verification | vault entry "India number" | Never the owner's personal phone. |
@@ -628,7 +628,7 @@ not available, the autopilot code covers the same steps.
 - `QWEN_HANDOFF.md` prepared: a standalone prompt for using Qwen Chat as editor and backup operator.
 
 **Pending**
-- **GitHub:** signup from the assistant's computer was blocked by DataDome; the owner was asked on Dec 31, 2026 to create the account on his phone. Once a GitHub account exists, the repo will be pushed as a **public** repo, for free unlimited Actions minutes and so other agents can read it. Then replace `<pending>` in https://github.com/<pending>/autoclip here and in `QWEN_HANDOFF.md`, and add CI secrets. Never commit secrets: the repo will be public.
+- **GitHub:** signup from the assistant's computer was blocked by DataDome; the owner was asked on Dec 31, 2026 to create the account on his phone. Once a GitHub account exists, the repo will be pushed as a **public** repo, for free unlimited Actions minutes and so other agents can read it. Then replace `<pending>` in https://github.com/clutchclipsgaming/autoclip here and in `QWEN_HANDOFF.md`, and add CI secrets. Never commit secrets: the repo will be public.
 - YouTube API: Google Cloud project `clutch-clips-autoclip` exists, YouTube Data API v3 is enabled, and the OAuth Desktop client JSON is saved in the ignored `secrets/` folder. On Dec 31, 2026 at about 14:24 JST, publishing the OAuth app to Production was unavailable until the branding has a homepage, privacy policy and authorized domain. Still needed: publish to Production (testing-mode refresh tokens expire after 7 days) and mint the refresh token.
 - YouTube API audit form (otherwise API uploads stay private).
 - ntfy topic + owner subscribes on phone.
