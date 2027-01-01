@@ -1,0 +1,15 @@
+{
+ "auth_failed": false,
+ "downweight": {
+  "slots": [],
+  "styles": {}
+ },
+ "feedback_strategy": null,
+ "max_shorts_per_day": null,
+ "quality_tighten": false,
+ "retried": {},
+ "skip_hook_styles": [],
+ "suppression_mode": false,
+ "updated_at": "2027-01-01T06:49:15+00:00",
+ "uploads_paused": false
+}
