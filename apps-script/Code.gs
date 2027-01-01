@@ -1120,6 +1120,18 @@ function runDaily_() {
     });
   } catch (e) { Logger.log('Submit reminders unavailable: ' + err_(e)); }
 
+  // Self-supervisor health and learning notes from the public repo (read-only).
+  var health = null, insights = null;
+  try { health = fetchRepoJson_('state/health.json'); } catch (e) { Logger.log('health.json unavailable: ' + err_(e)); }
+  try { insights = fetchRepoJson_('state/insights.json'); } catch (e) { Logger.log('insights.json unavailable: ' + err_(e)); }
+  if (health && Array.isArray(health.action_items)) {
+    health.action_items.forEach(function (a) {
+      if (!a || !a.title || !safeUrl_(a.link)) return;
+      if (actions.some(function (x) { return x.title === a.title; })) return;
+      actions.push({title:String(a.title), link:safeUrl_(a.link), steps:normalizeSteps_(a.steps)});
+    });
+  }
+
   var previous = reportSnapshot_();
   var history = reportHistory_();
   var state = milestoneState_();
@@ -1178,6 +1190,17 @@ function runDaily_() {
   } else {
     status_(doc,'Money to collect: No',false);
   }
+
+  if (health && health.status) {
+    var hAge = health.updated_at ? (now - Date.parse(health.updated_at)) / 3600000 : null;
+    var hText = 'Autopilot health: ' + String(health.status) +
+      (health.lines && health.lines.length ? ' — ' + health.lines.slice(0,4).join(' ') : '') +
+      (hAge !== null && hAge > 36 ? ' (last check ' + Math.round(hAge) + ' h ago)' : '');
+    status_(doc, hText, String(health.status) !== 'ok');
+  } else {
+    status_(doc, 'Autopilot health: not reported yet', false);
+  }
+  if (insights && insights.learned_this_week) status_(doc, String(insights.learned_this_week), false);
 
   doc.h('Clutch Clips Gaming — ' + stamp_(now));
   if (data) {
@@ -1652,4 +1675,14 @@ function installSubmitTrigger() {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ---------- Autopilot health (written by autoclip/supervisor.py) ---------- */
+function fetchRepoJson_(path) {
+  var res = UrlFetchApp.fetch('https://raw.githubusercontent.com/clutchclipsgaming/autoclip/main/' + path + '?t=' + Date.now(), {
+    muteHttpExceptions:true,
+    headers:{'Cache-Control':'no-cache'}
+  });
+  if (res.getResponseCode() !== 200) return null;
+  return JSON.parse(res.getContentText());
 }

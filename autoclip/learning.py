@@ -353,11 +353,25 @@ class Selector:
         self.window = int(self.cfg.get("diversity_window", 20))
         self.cap = float(self.cfg.get("max_combo_share", 0.30))
         self.exploit = float(self.cfg.get("exploit", 0.70))
+        self.supervisor = {}
+        try:
+            import os as _os
+            from .common import ROOT as _ROOT
+            p_ = _os.path.join(_ROOT, "state", "supervisor.json")
+            if _os.path.exists(p_):
+                with open(p_, encoding="utf-8") as f:
+                    self.supervisor = json.load(f) or {}
+        except Exception:
+            self.supervisor = {}
+        if self.supervisor.get("suppression_mode"):
+            self.exploit = max(self.exploit, 0.9)   # lean on the best historical style
 
     def has_data(self):
         return any((self.stats.get("features") or {}).get(f) for f in OPTIONS)
 
     def allowed(self, style):
+        if style.get("hook_style") in self.supervisor.get("skip_hook_styles", []):
+            return False
         cid = combo_id(style)
         if cid in self.run_used:
             return False
@@ -375,7 +389,12 @@ class Selector:
         known = [float(v.get("score", 0)) for v in fs.values()]
         # Untried values get a mildly optimistic score so they can still be exploited later.
         unknown = (sum(known) / len(known) * 0.8) if known else 0.0
-        return {v: float(fs[v]["score"]) if v in fs else unknown for v in values}
+        scores = {v: float(fs[v]["score"]) if v in fs else unknown for v in values}
+        # Supervisor: styles with consistently ~0 views after 72 h are strongly down-weighted.
+        for v in (self.supervisor.get("downweight") or {}).get("styles", {}).get(feature, []):
+            if v in scores:
+                scores[v] *= 0.1
+        return scores
 
     def _exploit_value(self, feature, values):
         scores = self._feature_scores(feature, values)

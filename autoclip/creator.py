@@ -310,7 +310,17 @@ def best_slots(scores, min_samples=3):
     ready = [s for s in SLOTS if scores.get(s, {}).get("count", 0) >= min_samples]
     if len(ready) < 3:
         return list(DEFAULT_SLOTS)
-    ranked = sorted(SLOTS, key=lambda s: (-scores.get(s, {}).get("avg_views_per_day", 0), SLOTS.index(s)))
+    down = set()
+    try:
+        import os as _os
+        from .uploadlog import UPLOADS_JSONL
+        p_ = _os.path.join(_os.path.dirname(UPLOADS_JSONL), "supervisor.json")
+        if _os.path.exists(p_):
+            down = set(json.load(open(p_, encoding="utf-8")).get("downweight", {}).get("slots", []))
+    except Exception:
+        down = set()
+    # Slots the supervisor found to get ~0 views after 72 h go last.
+    ranked = sorted(SLOTS, key=lambda s: (s in down, -scores.get(s, {}).get("avg_views_per_day", 0), SLOTS.index(s)))
     return sorted(ranked[:2])
 
 

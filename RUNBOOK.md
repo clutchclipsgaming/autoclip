@@ -716,3 +716,30 @@ Code: `autoclip/creator.py`. Everything here is free and best-effort: a failure 
   On the quota day of the weekly compilation, 1,750 units are reserved for it.
 - **Insights:** `state/insights.json` has a "What the bot learned this week" line, slot scores and promising scout
   streamers (future campaign ideas). The daily email does not read it yet.
+
+---
+
+## 19. Self-supervisor (added Jan 1, 2027)
+
+Code: `autoclip/supervisor.py`. Runs daily at 12:30 UTC (21:30 JST) and as the last step of every Shorts and
+compilation run. Manual: Actions > autoclip > Run workflow > task = supervisor (tick dry_run to only report).
+Local: `python -m autoclip.supervisor --dry-run` writes `out/health.dry.json`.
+
+It writes `state/health.json` (status ok / warning / action, plain-language lines, auto-fixes, action items with steps
+and links) and `state/supervisor.json` (its decisions), committed with the state.
+
+What it fixes by itself:
+- Retries a failed run once when the cause looks temporary (network, timeout, Twitch/yt-dlp hiccup), at most once per slot.
+- Sets a broken upload (rejected, failed or removed processing) to private and notes a replacement, which the normal
+  daily schedule covers within the 4/day limit.
+- Blocks a source clip that shows a claim or restriction; blocks a non-Lacy streamer after 2 such videos (`state/blocked.json`).
+- After a quota error, limits Shorts to 2/day for 3 days, then returns to normal.
+- Down-weights styles and posting slots that average about 0 views after 72 h.
+- If Shorts from the last 3-7 days average under 3 views, limits volume to 2/day and favours the best historical style.
+- If 40%+ of renders fail QA over 3 days, tightens the face threshold and skips the hook style that fails most.
+
+What it asks the owner (shown in the daily email under Action required):
+- YouTube token expired or revoked: uploads pause until a new refresh token is saved as YT_REFRESH_TOKEN.
+
+Quota: about 1-3 YouTube units per check (video status reads), plus 50 units only if a broken video is set private.
+The daily email shows "Autopilot health: ..." and the "What the bot learned this week" line from `state/insights.json`.

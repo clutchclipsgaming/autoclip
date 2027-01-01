@@ -31,6 +31,27 @@ def creator_uploads():
     return read_uploads()
 
 
+def sup_blocked():
+    try:
+        with open(os.path.join(ROOT, "state", "blocked.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def qa_log(passed, reasons, style, dry):
+    if dry:
+        return
+    try:
+        from .uploadlog import UPLOADS_JSONL
+        with open(os.path.join(os.path.dirname(UPLOADS_JSONL), "qa_log.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": utcnow().isoformat(timespec="seconds"), "passed": bool(passed),
+                                "reasons": list(reasons or [])[:5],
+                                "style": {k: style.get(k) for k in ("hook_style", "caption_style")} if style else {}}) + "\n")
+    except OSError:
+        pass
+
+
 def parse_args():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true", help="no uploads, no state changes")
@@ -74,8 +95,23 @@ def main():
     log(f"posting slot decision: {slot_reason} -> up to {slot_want} Shorts")
     if slot_want == 0 and not a.dry_run:
         return 0
+    sup = {}
+    try:
+        with open(os.path.join(ROOT, "state", "supervisor.json"), encoding="utf-8") as f:
+            sup = json.load(f)
+    except (OSError, ValueError):
+        sup = {}
+    if sup.get("uploads_paused") and not a.dry_run:
+        log("supervisor: uploads paused (YouTube auth problem); see state/health.json")
+        return 0
     if not a.dry_run:
         cap = min(int(ucfg.get("max_per_day", 6)), creator.MAX_SHORTS_PER_DAY)
+        if sup.get("max_shorts_per_day"):
+            cap = min(cap, int(sup["max_shorts_per_day"]))
+            log(f"supervisor: daily Shorts limit lowered to {cap}")
+        if sup.get("suppression_mode"):
+            cap = min(cap, 2)
+            log("supervisor: low-views mode, daily Shorts limit 2")
         if done_today >= cap:
             log(f"daily cap reached ({done_today}/{cap}); nothing to do")
             return 0
@@ -95,8 +131,20 @@ def main():
     yt = None
     if not a.dry_run:
         from . import youtube
-        yt = youtube.youtube_client()
-        cid, ctitle = youtube.check_channel(yt)
+        try:
+            yt = youtube.youtube_client()
+            cid, ctitle = youtube.check_channel(yt)
+        except Exception as e:
+            import re as _re
+            if _re.search(r"invalid_grant|expired or revoked|unauthorized_client|invalid_client", str(e), _re.I):
+                from .supervisor import auth_action, Report, _load, _save, SUP, HEALTH, _iso
+                rep_ = Report(); auth_action(rep_)
+                sd = _load(SUP, {}); sd["auth_failed"] = True; sd["uploads_paused"] = True; _save(SUP, sd)
+                _save(HEALTH, {"updated_at": _iso(utcnow()), "status": "action", "summary": "Autopilot health: action",
+                               "lines": rep_.lines, "auto_fixes": [], "action_items": rep_.actions, "uploads_paused": True})
+                log("YouTube token invalid or revoked; uploads paused and action item written")
+                return 3
+            raise
         log(f"uploading to channel: {ctitle} ({cid})")
         expected = os.environ.get("YT_EXPECTED_CHANNEL_ID", "").strip()
         if expected and cid != expected:
@@ -181,6 +229,10 @@ def main():
             break
         checked += 1
         slug = clip["slug"]
+        blocked = sup_blocked()
+        if slug in blocked.get("slugs", []) or clip["login"] in blocked.get("streamers", []):
+            log(f"skip {clip['login']}/{slug}: blocked by supervisor (claim/restriction)")
+            continue
         label = f"{clip['login']}/{slug}"
         hits = blocklist.hits(clip["title"])
         if hits:
@@ -198,6 +250,8 @@ def main():
             continue
         quality = dict(cfg.get("quality") or {})
         quality.setdefault("enabled", True)
+        if sup.get("quality_tighten"):
+            quality["min_face_presence"] = min(0.9, float(quality.get("min_face_presence", 0.70)) + 0.1)
         if quality["enabled"] and quality.get("face_gate", True) and quality.get("precheck", True):
             try:
                 from .faces import analyse
@@ -315,6 +369,7 @@ def main():
                 qa_report = check_video(base + ".mp4", info, quality)
             except Exception as e:
                 qa_report = {"passed": False, "reasons": [f"QA could not complete: {e}"]}
+            qa_log(qa_report.get("passed"), qa_report.get("reasons"), style, a.dry_run)
             if not qa_report.get("passed"):
                 reason = "; ".join(qa_report.get("reasons") or ["unknown QA failure"])
                 log(f"skip {label}: pre-upload QA rejected clip: {reason}; trying next candidate")
@@ -346,6 +401,15 @@ def main():
                 failures.append(f"YouTube quota exceeded ({e})")
                 log(f"YouTube quota exceeded ({e}); stopping uploads for this run")
                 quota_hit = True
+                try:
+                    sp = os.path.join(ROOT, "state", "supervisor.json")
+                    sd = sup_blocked.__globals__  # noqa
+                    data = json.load(open(sp)) if os.path.exists(sp) else {}
+                    data["quota_reduced_until"] = (utcnow() + datetime.timedelta(days=3)).isoformat(timespec="seconds")
+                    data["max_shorts_per_day"] = 2
+                    json.dump(data, open(sp, "w"), indent=1, sort_keys=True)
+                except Exception as e2:
+                    log(f"could not record quota reduction: {e2}")
                 produced -= 1
                 os.remove(base + ".mp4")
                 continue

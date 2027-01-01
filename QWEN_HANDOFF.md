@@ -182,3 +182,9 @@ scheduled at 00:00, 02:00, 06:00 and 10:00 UTC; the bot picks the 2 best slots f
 Quota is tracked in `state/quota.json` (budget 9,000 per quota day); comments and playlist adds are dropped before uploads.
 Learning uses views at 24 h and 72 h. `state/insights.json` summarises what the bot learned. Code: `autoclip/creator.py`.
 Details: RUNBOOK.md section 18.
+
+## Self-supervisor (added Jan 1, 2027)
+`autoclip/supervisor.py` runs daily at 12:30 UTC (21:30 JST) and after every upload run. It checks GitHub runs, recent
+uploads (public, processed, claims/restrictions), quota, auth, performance and QA, fixes what it safely can, and writes
+`state/health.json`. The daily email shows the health line and any supervisor action items. If uploads stop, read
+`state/health.json` and `state/supervisor.json` first. Details: RUNBOOK.md section 19.
