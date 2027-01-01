@@ -52,6 +52,8 @@ def gather_candidates(cfg, state):
     used = state.get("used", {})
     per_streamer = []
     for s in cfg["streamers"]:
+        if not s.get("enabled", True):
+            continue
         seen, clips = set(), []
         for rng in src.get("ranges", ["7d"]):
             for c in list_clips(s["login"], rng, int(src.get("playlist_limit", 40))):

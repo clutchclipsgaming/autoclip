@@ -2,13 +2,18 @@
 channel_name: "Clutch Clips Gaming"
 
 # Streamers who openly allow clipping. "login" is the Twitch channel name.
+# Add more entries here with a display name, tags and an optional base weight.
+# Performance adjusts these weights over time; min_share keeps an optional lower bound.
 streamers:
   - login: lacy
     display: "Lacy"
     tags: ["lacy", "lacy clips"]
+    weight: 0.70
+    min_share: 0.55
   - login: yourragegaming
     display: "YourRAGE"
     tags: ["yourrage", "yourrage clips"]
+    weight: 0.30
 
 source:
   ranges: ["7d", "24hr"]      # tried in order, results merged
@@ -44,3 +49,13 @@ instagram:
   enabled: false              # also needs IG_USER_ID and IG_ACCESS_TOKEN secrets
   api_version: "v21.0"
   release_tag: "ig-media"     # temporary public GitHub Release used to host the video
+
+# Varied editing styles and learning from YouTube views. Set enabled: false to restore the old single style.
+styles:
+  enabled: true
+  exploit: 0.70               # remaining 30% explores other combinations
+  max_combo_share: 0.30       # maximum share of one combo among the last 20 styled uploads
+  diversity_window: 20
+  min_age_hours: 3            # ignore very new uploads when learning
+  age_floor_hours: 12         # views / max(age, this) * 24 = normalised views per day
+  contact_sheets: true        # dry runs only

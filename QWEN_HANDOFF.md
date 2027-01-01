@@ -29,7 +29,7 @@ Short-term income comes from Content Rewards campaigns (per view or shared pools
 
 ## Content format
 - Vertical 9:16, 1080x1920, H.264 video + AAC audio, MP4.
-- Length 15–45 s; **TrollHeim 8–29 s**. Campaign-specific rules override this general format.
+- Length 12–50 s (preferably 15–45 s); **TrollHeim 8–29 s**. Campaign-specific rules override this general format.
 - Start immediately on the action. Put a short uppercase hook (max ~8 words) on screen for the first ~2 s.
 - Large, burned-in English captions, readable on a phone, kept clear of the bottom and right edges where platform buttons sit. English only in captions, titles and descriptions.
 - Small on-screen credit for streamer clips (@Lacy, @YourRAGE). Streamer campaigns forbid logos.
@@ -47,6 +47,17 @@ Follow Clutch Clips Gaming for daily gaming clips.
 
 #shorts #<Streamer> #gaming #twitchclips
 ```
+
+## Style variety and learning loop
+Do not give every clip the same style. The owner wants clips to improve over time based on views. Early result: the best clip (409 views) showed Lacy's face filling the frame, with a two-line yellow all-caps curiosity hook at the top and small white word captions below. Game-trailer clips got 0 views.
+- Rotate hook types: curiosity/story, question, funniest quoted line, "wait for it", stakes/numbers. Write hooks from the actual speech or footage.
+- Rotate hook designs: top yellow, white box, red accent, mid-frame pop. Rotate captions: single-word pop, two-line subtitle, keyword highlight.
+- Rotate streamer clip lengths: 12–20, 20–35, 35–50 seconds. Rotate title templates and tag sets; every title includes the streamer name (or game name for Tyr/TrollHeim) and #shorts. TrollHeim clips stay 8–29 seconds.
+- Campaign branding, font, audio and framing rules always take priority over decorative styles.
+- No combination may be more than about 30% of the last 20 clips.
+- Record each clip's combination, title template, tags, streamer, upload time and views in PROJECT_STATE.md. When the owner pastes analytics, compare views divided by age. Use the best-performing features for about 70% of new clips and try alternatives for about 30%. With no data, vary clips evenly.
+- Streamer mix: mostly Lacy, then YourRAGE, plus other streamers who allow clipping. Shift toward streamers with higher average views.
+- The GitHub autopilot does this automatically: before each run it reads past uploads' view counts through the YouTube API, saves results to `state/style_stats.json`, and records each upload's style in `state/uploads.jsonl`. If the owner gives you those files, follow them.
 
 ## Campaign rules (Content Rewards)
 The live campaign page wins if the owner shows you changed rules.

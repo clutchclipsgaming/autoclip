@@ -171,3 +171,13 @@ channels.update brandingSettings). It is idempotent and refuses to touch any cha
 Clutch Clips Gaming. The refresh token needs the `youtube.force-ssl` scope, which `get_refresh_token.py`
 requests. The avatar cannot be set via the API: upload `branding/logo.png` in YouTube Studio.
 On GitHub, run it manually: Actions > autoclip > Run workflow > task = branding.
+
+## Style variety and learning
+The pipeline varies hooks, hook designs, captions, lengths, title templates and tag sets, and learns from
+YouTube views before each run. See the content strategy and section 9.7 in [RUNBOOK.md](RUNBOOK.md).
+Settings: `styles:` in `config.yaml`. Use `--legacy-style` or `styles.enabled: false` for the original style.
+
+```
+python -W ignore::ResourceWarning -m unittest tests.test_styles
+python -m autoclip.learning
+```

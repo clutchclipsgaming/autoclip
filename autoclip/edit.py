@@ -189,11 +189,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return header + "\n".join(ev) + "\n"
 
 
-def render(src, out, segments, hook, credit, rcfg, max_len=58.0):
+def render(src, out, segments, hook, credit, rcfg, max_len=58.0, style=None, start=0.0):
     tmp = tempfile.mkdtemp(prefix="autoclip_")
-    dur = min(duration_of(src), max_len)
+    start = max(0.0, float(start or 0.0))
+    dur = min(duration_of(src) - start, max_len)
     seg = os.path.join(tmp, "seg.mp4")
-    subprocess.check_call(["ffmpeg", "-v", "error", "-y", "-i", src, "-t", f"{dur:.3f}",
+    seek = ["-ss", f"{start:.3f}"] if start > 0 else []
+    if start > 0:
+        segments = [dict(s, words=[dict(w, start=w["start"] - start, end=w["end"] - start)
+                                   for w in s.get("words", [])]) for s in segments]
+    subprocess.check_call(["ffmpeg", "-v", "error", "-y"] + seek + ["-i", src, "-t", f"{dur:.3f}",
                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-c:a", "aac", "-b:a", "192k",
                            "-r", "30", "-pix_fmt", "yuv420p", seg])
     words = []
@@ -239,8 +244,13 @@ def render(src, out, segments, hook, credit, rcfg, max_len=58.0):
 
     ass = os.path.join(tmp, "subs.ass")
     with open(ass, "w", encoding="utf-8") as f:
-        f.write(build_ass(words, dur, hook, credit, float(rcfg.get("hook_seconds", 2.2)), cap_y, hook_y,
-                          int(rcfg.get("max_caption_words", 3))))
+        if style:
+            from .styled_ass import build_styled_ass
+            f.write(build_styled_ass(words, dur, hook, credit, float(rcfg.get("hook_seconds", 2.2)),
+                                     cap_y, hook_y, style))
+        else:
+            f.write(build_ass(words, dur, hook, credit, float(rcfg.get("hook_seconds", 2.2)), cap_y, hook_y,
+                              int(rcfg.get("max_caption_words", 3))))
     ass_f = ass.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
     chain = vf + f",ass='{ass_f}':fontsdir='{FONT_DIR}',format=yuv420p"
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", seg]
@@ -250,5 +260,8 @@ def render(src, out, segments, hook, credit, rcfg, max_len=58.0):
     subprocess.check_call(cmd)
     res = {"out": out, "duration": round(dur, 2), "words": len(words), "layout": layout,
            "crop_plan": plan["segments"] if layout == "crop" else [], "face_stats": plan["stats"]}
+    if style:
+        res["style"] = dict(style)
+        res["start"] = start
     log("rendered", json.dumps(res))
     return res

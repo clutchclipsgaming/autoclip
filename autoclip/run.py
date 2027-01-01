@@ -7,7 +7,7 @@ Usage:
   python -m autoclip.run --dry-run --limit 1
   python -m autoclip.run --uploads 2
 """
-import argparse, json, os, shutil, sys, time, traceback
+import argparse, json, os, random, shutil, sys, time, traceback
 
 from .common import (ROOT, Blocklist, append_log, load_config, load_state, log, save_state, utcnow)
 from .source import download_clip, gather_candidates
@@ -27,6 +27,8 @@ def parse_args():
     ap.add_argument("--config", default=None)
     ap.add_argument("--out", default=None, help="output directory (default out/<timestamp>)")
     ap.add_argument("--ignore-state", action="store_true", help="allow clips already in state (testing)")
+    ap.add_argument("--seed", type=int, default=None, help="optional seed for reproducible style selection")
+    ap.add_argument("--legacy-style", action="store_true", help="use the original single style for this run")
     return ap.parse_args()
 
 
@@ -59,10 +61,7 @@ def main():
     work = os.path.join(out_dir, "work")
     os.makedirs(work, exist_ok=True)
 
-    blocklist = Blocklist()
-    candidates = gather_candidates(cfg, state_for_pick)
-    log(f"{len(candidates)} unused candidates in duration range")
-
+    varied = bool((cfg.get("styles") or {}).get("enabled", True)) and not a.legacy_style
     yt = None
     if not a.dry_run:
         from . import youtube
@@ -74,6 +73,31 @@ def main():
             log(f"token belongs to channel {cid}, expected {expected}; refusing to upload")
             return 2
 
+    selector = None
+    if varied:
+        from . import learning
+        stats_client = yt
+        if a.dry_run and all(os.environ.get(k, "").strip() for k in ("YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN")):
+            try:
+                from . import youtube
+                stats_client = youtube.youtube_client()
+            except Exception as e:
+                log(f"style learning: dry run could not create YouTube client: {e}")
+        try:
+            history = learning.collect_history(state, cfg)
+            stats = learning.refresh(stats_client, cfg, state=state, persist=not a.dry_run)
+        except Exception as e:
+            log(f"style learning unavailable, continuing: {e}")
+            history, stats = [], {}
+        selector = learning.Selector(stats, history, cfg, random.Random(a.seed))
+        weights = learning.streamer_weights(cfg, stats)
+        log("streamer weights", json.dumps(weights))
+        recent_streamers = [h.get("streamer") for h in history if h.get("streamer") in weights]
+
+    blocklist = Blocklist()
+    candidates = gather_candidates(cfg, state_for_pick)
+    log(f"{len(candidates)} unused candidates in duration range")
+
     ig_enabled = bool(cfg.get("instagram", {}).get("enabled")) and os.environ.get("IG_USER_ID") and os.environ.get("IG_ACCESS_TOKEN")
 
     produced, checked, results, log_lines, failures = 0, 0, [], [], []
@@ -81,7 +105,11 @@ def main():
     max_check = int(cfg["source"].get("max_candidates_to_check", 15))
     quota_hit = False
 
-    for clip in candidates:
+    candidate_iter = candidates
+    if selector is not None:
+        candidate_iter = learning.StreamerQueue(candidates, weights, recent_streamers).iter(results)
+
+    for clip in candidate_iter:
         if produced >= want or checked >= max_check or quota_hit:
             break
         checked += 1
@@ -132,12 +160,45 @@ def main():
                 state_changed = True
             continue
 
-        meta = make_metadata(clip, segments, cfg)
+        style = None
+        render_segments = segments
+        render_start, render_end = 0.0, float(cfg["source"].get("max_duration", 58))
+        if selector is not None:
+            try:
+                from .edit import duration_of
+                from .variants import LENGTHS, feasible_lengths, choose_cut, slice_segments, apply_variants, combo_id
+                src_dur = duration_of(src)
+                limit_len = float(cfg["source"].get("max_duration", 58))
+                style = selector.pick(feasible_lengths(src_dur, limit_len))
+                if style["length"] != "source":
+                    render_start, render_end = choose_cut(src_dur, segments, style["length"], limit_len)
+                    trimmed = slice_segments(segments, render_start, render_end)
+                    if sum(len(x.get("words", [])) for x in trimmed) < 3:
+                        render_start = 0.0
+                        render_end = min(src_dur, limit_len, 50.0)
+                        trimmed = slice_segments(segments, 0.0, render_end)
+                        d = render_end - render_start
+                        style["length"] = next((k for k, (lo, hi) in LENGTHS.items() if lo <= d <= hi), "source")
+                        style["combo"] = combo_id(style)
+                    render_segments = trimmed
+                meta = apply_variants(clip, render_segments, cfg, style)
+            except Exception as e:
+                log(f"style selection failed for {label}, using original style: {e}")
+                traceback.print_exc()
+                style = None
+                render_segments = segments
+                meta = make_metadata(clip, segments, cfg)
+        else:
+            meta = make_metadata(clip, segments, cfg)
         produced += 1
         base = os.path.join(out_dir, f"{produced:02d}_{clip['login']}_{slug[:40]}")
         try:
-            info = render(src, base + ".mp4", segments, meta["hook"], meta["credit"], cfg["render"],
-                          max_len=float(cfg["source"].get("max_duration", 58)))
+            if style:
+                info = render(src, base + ".mp4", render_segments, meta["hook"], meta["credit"], cfg["render"],
+                              max_len=render_end - render_start, style=style, start=render_start)
+            else:
+                info = render(src, base + ".mp4", segments, meta["hook"], meta["credit"], cfg["render"],
+                              max_len=float(cfg["source"].get("max_duration", 58)))
         except Exception as e:
             failures.append(f"render failed: {label}")
             log(f"render failed {label}: {e}")
@@ -148,6 +209,11 @@ def main():
         info["transcribe_seconds"] = round(t_transcribe, 1)
         info["clip_total_seconds"] = round(time.time() - tc, 1)
         record = {"source": clip, "metadata": meta, "render": info, "transcript": text, "file": base + ".mp4"}
+        if style:
+            record["style"] = dict(style)
+            meta["style"] = dict(style)
+            if a.dry_run:
+                record["render_words"] = [w for seg_ in render_segments for w in seg_.get("words", [])]
 
         if not a.dry_run:
             from . import youtube
@@ -184,13 +250,20 @@ def main():
             posted_at = utcnow().isoformat(timespec="seconds")
             state["used"][slug] = {"status": "posted", "posted_at": posted_at, "streamer": clip["login"],
                                    "title": meta["title"], "youtube": url, "instagram": ig_url, "source": clip["url"], "transcript": text}
+            if style:
+                state["used"][slug]["style"] = dict(style)
             state_changed = True
             camp = campaign_label(clip["login"])
             record["campaign"] = camp
             log_lines.append(f"| {posted_at[:16].replace('T', ' ')} | {clip['display']} | {meta['title'].replace('|', '/')} | {url} | {ig_url or '-'} | {clip['url']} | {camp} | {privacy} |")
-            append_upload_record({"posted_at": posted_at, "streamer": clip["login"], "title": meta["title"],
-                                  "youtube": url, "instagram": ig_url or None, "source": clip["url"],
-                                  "campaign": camp, "privacy": privacy, "submitted_to_campaign": False})
+            upload_rec = {"posted_at": posted_at, "streamer": clip["login"], "title": meta["title"],
+                          "youtube": url, "instagram": ig_url or None, "source": clip["url"],
+                          "campaign": camp, "privacy": privacy, "submitted_to_campaign": False}
+            if style:
+                upload_rec.update({"style": dict(style), "hook": meta["hook"], "tags": list(meta["tags"]),
+                                   "hashtags": list(meta.get("hashtags", [])), "duration": info.get("duration")})
+            save_state(state)
+            append_upload_record(upload_rec)
             # one phone notification per upload, with the link and the campaign it may qualify for
             msg = f"{meta['title']}\n{url}" + (f"\nIG: {ig_url}" if ig_url else "")
             if privacy not in ("public", "unknown"):
@@ -203,12 +276,20 @@ def main():
             if log_lines:
                 append_log(log_lines[-1:])
             log(f"posted {label} -> {url}")
+        if selector is not None and style:
+            selector.record(style)
         with open(base + ".json", "w") as f:
             json.dump(record, f, indent=1)
         with open(base + ".metadata.txt", "w") as f:
             f.write(f"TITLE:\n{meta['title']}\n\nHOOK (on screen):\n{meta['hook']}\n\nDESCRIPTION:\n{meta['description']}\n"
                     f"TAGS:\n{', '.join(meta['tags'])}\n\nSOURCE:\n{clip['url']} ({clip['views']} views, {clip['duration']} s)\n")
+            if style:
+                f.write("\nSTYLE:\n" + json.dumps(style) + "\n")
         results.append(record)
+
+    if a.dry_run and selector is not None and (cfg.get("styles") or {}).get("contact_sheets", True):
+        from .contact import write_contact_sheets
+        write_contact_sheets(results, out_dir)
 
     if not a.dry_run:
         state["runs"].append({"at": now.isoformat(timespec="seconds"), "posted": len(log_lines), "checked": checked})
@@ -216,7 +297,10 @@ def main():
     shutil.rmtree(work, ignore_errors=True)
     summary = {"dry_run": a.dry_run, "produced": len(results), "checked": checked,
                "seconds": round(time.time() - t0, 1),
-               "outputs": [{"file": r["file"], "title": r["metadata"]["title"], "youtube": r.get("youtube_url")} for r in results]}
+               "outputs": [dict({"file": r["file"], "title": r["metadata"]["title"], "youtube": r.get("youtube_url")},
+                                **({"style": r["style"]} if r.get("style") else {}),
+                                **({"contact_sheet": r["contact_sheet"]} if r.get("contact_sheet") else {}))
+                           for r in results]}
     with open(os.path.join(out_dir, "summary.json"), "w") as f:
         json.dump(summary, f, indent=1)
     summary["failures"] = failures

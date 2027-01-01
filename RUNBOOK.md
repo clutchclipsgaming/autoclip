@@ -152,15 +152,15 @@ paste the bio from `branding/branding.yaml`, name "Clutch Clips Gaming".
 - A clear hook text on screen for the first ~2 s (max ~8 words, uppercase).
 - Big burned-in captions (2-3 words at a time) so it works with sound off.
 - The streamer's face visible and large (face-tracked 9:16 crop). For YourRAGE the face must fill the frame.
-- Length **15-45 s** (Shorts can be up to 3 min, but short clips loop better). TrollHeim: 8-29 s.
+- Length **12-50 s**, split into the 12-20, 20-35 and 35-50 s buckets below. TrollHeim: 8-29 s.
 - One idea per clip; end right after the payoff so it loops.
 
 **Titles**
 - Format: `<Streamer>: <what happens> #shorts`, max ~70 characters, e.g.
   "Lacy Begged Jynxzi for Help and Got Declined #shorts".
 - Name the streamer (campaigns require the name), describe the moment, no clickbait lies, no ALL CAPS spam.
-- The autopilot builds titles from Twitch clip titles; weak titles ("lmao", "wwwww") become
-  "<Streamer>: Funny Moment #shorts". Review and improve titles when possible.
+- The autopilot rotates four title templates built from Twitch clip titles and the transcript; weak
+  Twitch titles ("lmao", "wwwww") fall back to a transcript phrase. Review and improve titles when possible.
 
 **Description template (streamer clips)**
 ```
@@ -187,6 +187,46 @@ The autopilot schedule posts at these times. The manual daily run posts around 0
 **Volume:** about **3 YouTube Shorts per day** (autopilot default 3 per run, hard cap 6 per UTC day;
 YouTube API quota allows ~6 uploads/day). Instagram: **max 1-2 reels/day until Jan 7, 2027**, then up to
 the same pace as YouTube if the account is healthy.
+
+### Style variety, streamer mix and learning (required since Jan 1, 2027)
+Clips must **not** all share one style. The goal is to raise performance over time by repeating what earns
+views while continuing to test alternatives. Early data reported by the owner on Jan 1, 2027: the best clip
+(409 views) was a Lacy face-cam clip with his face filling the frame, a two-line yellow all-caps curiosity
+hook at the top ("HE BEGGED FOR HELP... / NOBODY ANSWERED") and small white word captions lower down.
+Game-trailer clips had 0 views. Prefer streamer face-cam moments; treat game-trailer clips as secondary.
+These early numbers are a starting signal, not proof.
+
+Each autopilot upload combines one value from each group:
+| Feature | Variants |
+|---|---|
+| `hook_type` | curiosity/story (`curiosity`), `question`, funniest-line `quote`, `wait_for_it`, stakes/numbers (`stakes`) |
+| `hook_style` | `top_yellow`, `white_box`, `red_accent`, `mid_frame_pop` |
+| `caption_style` | `word_pop`, `two_line_subtitle`, `keyword_highlight` |
+| `length` | `12-20`, `20-35`, `35-50` seconds, chosen only from buckets the source can fill |
+| `title_template` | `streamer_prefix`, `streamer_suffix`, `streamer_question`, `streamer_reaction` |
+| `tag_set` | `streamer_focus`, `gaming_general`, `funny_moments`, `shorts_discovery` |
+
+Hooks are generated locally from the transcript with simple rules; no paid API is used. Every title and
+description still includes the streamer's name, and every title includes `#shorts`; descriptions retain
+`#shorts` and the streamer's required hashtag. Always keep the creator credit. Campaign-specific rules
+override style choices: Lacy and YourRAGE clips have no logos, YourRAGE must fill the frame, Tyr keeps its
+logo and end card, and TrollHeim keeps 8-29 s, Classic 2 font and a campaign sound.
+
+A combo is the combination of hook type, hook style, caption style and length. Within a run, combos are
+not repeated and exploration also rotates individual features. No combo may take more than about 30% of
+the last 20 styled uploads (6 of 20), and the same limit is applied proportionally to shorter histories.
+
+**Streamer mix:** Lacy is the majority (base weight 70%), followed by yourragegaming (30%). The mix adjusts
+toward streamers with higher average views per day; Lacy keeps a minimum configured share of 55%. Add a
+streamer by adding an entry under `streamers:` in `config.yaml`:
+```yaml
+  - login: twitch_login
+    display: "Display Name"
+    tags: ["display name"]
+    weight: 0.20
+```
+Only add streamers who allow clipping. Set `enabled: false` to pause a streamer. Set `min_share: 0` to
+remove a minimum share.
 
 **Language:** English titles, captions and descriptions only (campaigns reject Japanese captions).
 
@@ -278,6 +318,7 @@ with its rules and link, and add streamer-based ones to `autoclip/campaigns.py` 
 1. **Analytics review** (YouTube Studio > Analytics, Instagram insights): views, average view duration /
    viewed vs swiped away, subscribers gained, audience countries (campaigns need 40-50%+ Tier-1 /
    native-English audience).
+   Check `state/style_stats.json` too (or run `python -m autoclip.learning`).
 2. **Drop formats that underperform** (e.g. a streamer, layout, hook style or length) and make more of
    what works. Record the decision in the log.
 3. Review titles: replace weak autopilot titles on posted videos if needed.
@@ -365,6 +406,39 @@ is skipped unless that changes without a card.
   state commits count as activity.
 - Content Rewards submission cannot be automated (no API). If nobody submits, clips still grow the
   channel toward YouTube monetization, but campaign payouts for those clips are missed.
+
+### 9.7 Learning from views
+1. At the start of every run, the autopilot reads automated uploads (`state/uploads.jsonl`) and manual
+   posts (`state/posted.json`) and fetches view counts with YouTube Data API `videos.list`
+   (`part=statistics,status`, up to 50 videos per request).
+2. It normalises views by age: `views / max(age in hours, 12) * 24`, i.e. approximate views per day.
+   Private/unlisted videos and videos younger than 3 hours are excluded. Each feature value gets a
+   smoothed average score. Manual posts without style annotations still count toward streamer performance.
+   The best early Lacy clip (`oaIgMgQJz-0`) has its known curiosity hook, yellow top hook and length
+   annotated in `autoclip/learning.py`; its current views are fetched like every other video.
+3. With no measured history, combos are chosen uniformly at random. Otherwise about **70%** of clips
+   exploit the better-performing features and about **30%** explore other combinations, respecting the
+   30% combo cap.
+4. Results are saved to `state/style_stats.json`. Each new upload records its `style` (including title
+   template, tag set and selection mode), hook, tags and duration in `state/uploads.jsonl`. GitHub Actions
+   and GitLab CI already commit the whole `state/` directory back, so no extra commit step is needed.
+5. If the statistics request fails, the run uses the last saved statistics and continues. Dry runs never
+   write to `state/`; they save statistics nowhere persistent and create per-clip and combined contact
+   sheets in the output directory.
+
+Manual commands:
+```
+python -m autoclip.learning                 # show saved feature scores, streamer scores and weights
+python -m autoclip.learning --refresh       # fetch views now and save state/style_stats.json (needs credentials)
+python -m autoclip.run --dry-run --limit 3 --out out/style-dryrun
+python -m unittest tests.test_styles        # offline tests with a mocked API
+```
+For manually posted clips, record the style to let the learning loop use it: add a `style` object to that
+clip's entry in `state/posted.json` or append a line to `state/uploads.jsonl` with `posted_at`, `streamer`,
+`youtube` and `style`. Only include style fields that are known.
+Settings are under `styles:` in `config.yaml`. `styles.enabled: false`, or running with `--legacy-style`,
+restores the original single style. Existing CLI arguments and direct renderer calls remain compatible.
+Do not reset `state/style_stats.json` unless you intentionally want to restart learning.
 
 ---
 
