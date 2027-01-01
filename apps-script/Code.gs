@@ -1707,7 +1707,8 @@ function feedbackToken_() {
 function feedbackSetup() {
   var t = feedbackToken_();
   var url = '';
-  try { url = ScriptApp.getService().getUrl() || ''; } catch (e) { url = ''; }
+  url = PropertiesService.getScriptProperties().getProperty('WEBAPP_URL') || 'https://script.google.com/macros/s/AKfycbxKbmHilFuyNuG4juhhJyiieD486gtlv8OVgeK3mTXBXUE4ltnQgKwop-op99sEACkgjw/exec';
+  if (!url) { try { url = ScriptApp.getService().getUrl() || ''; } catch (e) { url = ''; } }
   Logger.log('FEEDBACK_TOKEN=' + t);
   Logger.log('FEEDBACK_URL=' + (url || '(deploy the web app first, then run feedbackSetup again)'));
   return {url:url, token:t};
@@ -1837,7 +1838,8 @@ function appendDashboard_(doc, data, previous, history, analytics, health, colle
     text.push(health.trying_now);
   }
   var url = '';
-  try { url = ScriptApp.getService().getUrl() || ''; } catch (e) { url = ''; }
+  url = PropertiesService.getScriptProperties().getProperty('WEBAPP_URL') || 'https://script.google.com/macros/s/AKfycbxKbmHilFuyNuG4juhhJyiieD486gtlv8OVgeK3mTXBXUE4ltnQgKwop-op99sEACkgjw/exec';
+  if (!url) { try { url = ScriptApp.getService().getUrl() || ''; } catch (e) { url = ''; } }
   if (url) {
     var t = encodeURIComponent(feedbackToken_());
     var base = url + (url.indexOf('?') >= 0 ? '&' : '?');
