@@ -181,6 +181,8 @@ def main():
             trends = creator.scout(cfg, now)
             chosen_scouts = [t for t in trends if t["velocity"] > 0][:int(scout_cfg.get("top_n", 2))]
             share = float(scout_cfg.get("share", 0.15))
+            if sup.get("feedback_strategy") == "scout_share":
+                share = max(share, 0.30)   # still limited so Lacy keeps at least 55%
             if chosen_scouts and selector is not None:
                 # Exploration comes out of the non-Lacy share so Lacy keeps at least its min_share (55%).
                 lacy_floor = max([float(x.get("min_share", 0) or 0) for x in cfg["streamers"]
@@ -209,6 +211,15 @@ def main():
     candidates = gather_candidates(cfg, state_for_pick)
     try:
         creator.add_velocity(candidates, now)
+        if sup.get("feedback_strategy") == "top_velocity":
+            keep = []
+            for login in {c["login"] for c in candidates}:
+                group = sorted([c for c in candidates if c["login"] == login],
+                               key=lambda c: -float(c.get("velocity", c["views"])))
+                keep += group[:max(3, len(group) // 2)]
+            order = {id(c): i for i, c in enumerate(candidates)}
+            candidates = sorted(keep, key=lambda c: order[id(c)])
+            log(f"feedback strategy top_velocity: kept {len(candidates)} fastest-rising candidates")
     except Exception as e:
         log(f"velocity ranking unavailable: {e}")
     log(f"{len(candidates)} unused candidates in duration range")
@@ -335,6 +346,8 @@ def main():
             meta = vet_legacy_metadata(meta, clip, segments)
         meta = ensure_campaign_caption(clip["login"], meta)
         rcfg = dict(cfg["render"], quality=quality)
+        if sup.get("feedback_strategy") == "stronger_hooks":
+            rcfg["hook_seconds"] = max(float(rcfg.get("hook_seconds", 2.2)), 3.0)
         streamer_cfg = next((s for s in cfg.get("streamers", []) if s.get("login") == clip.get("login")), {})
         if streamer_cfg.get("source_caption_bands"):
             rcfg["source_caption_bands"] = streamer_cfg["source_caption_bands"]

@@ -743,3 +743,27 @@ What it asks the owner (shown in the daily email under Action required):
 
 Quota: about 1-3 YouTube units per check (video status reads), plus 50 units only if a broken video is set private.
 The daily email shows "Autopilot health: ..." and the "What the bot learned this week" line from `state/insights.json`.
+
+---
+
+## 20. Email dashboard and feedback buttons (added Jan 1, 2027)
+
+The daily email shows a dashboard (views today, views last 7 days with trend, subscribers, uploads this week, best video,
+campaign money, autopilot health, progress to 500 subs / 3M Shorts views) and three buttons: Doing good, Not good, Stuck.
+Each button opens the Apps Script web app with a secret token, which records the tap. The supervisor reads new taps on its
+next run (GitHub secrets `FEEDBACK_URL`, `FEEDBACK_TOKEN`) and logs them in `state/feedback_log.jsonl`.
+
+Feedback rules (owner feedback never loosens safety: volume caps, quota budget, blocklists, claim rules and the low-view
+throttle stay fixed):
+- At most one strategy change per 72 h. Extra taps inside that window are only logged ("already adjusting, results in X days").
+- Doing good: exploit more (about 85/15) for 3 days.
+- Not good ("work harder"): rotate one strategy at a time, each for 3 days: (1) only the fastest-rising top clips,
+  (2) new packaging with a stronger hook, (3) bigger trend-scout share (up to 30%, Lacy stays at least 55%),
+  (4) post across all 4 daily slots, 1 Short each (still max 4/day).
+- Stuck: full self-check, clears expired temporary throttles, resets corrupt learning data, retries a failed run once,
+  and reports in the email.
+- The email shows "Your last feedback" and "Trying now ... Results checked around ...".
+
+Setup: deploy Code.gs as a web app (execute as Me, access Anyone), run `feedbackSetup` once and read FEEDBACK_URL and
+FEEDBACK_TOKEN from the execution log, then run `python scripts/set_feedback_secrets.py --url URL --token TOKEN`.
+If the web app code changes later, use Deploy > Manage deployments > edit > New version so the URL stays the same.

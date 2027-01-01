@@ -188,3 +188,9 @@ Details: RUNBOOK.md section 18.
 uploads (public, processed, claims/restrictions), quota, auth, performance and QA, fixes what it safely can, and writes
 `state/health.json`. The daily email shows the health line and any supervisor action items. If uploads stop, read
 `state/health.json` and `state/supervisor.json` first. Details: RUNBOOK.md section 19.
+
+## Email dashboard and feedback (added Jan 1, 2027)
+The daily email has a dashboard and three feedback buttons (Doing good / Not good / Stuck). The supervisor reads taps via
+the Apps Script web app using GitHub secrets FEEDBACK_URL and FEEDBACK_TOKEN (`autoclip/feedback.py`). At most one strategy
+change per 72 h; "Not good" rotates through top-velocity clips, stronger hooks/new packaging, bigger scout share, and all
+4 slots. Feedback never raises caps or loosens safety. Details: RUNBOOK.md section 20.

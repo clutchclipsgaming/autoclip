@@ -331,6 +331,15 @@ def slot_decision(slot, scores, posted_today, manual=False):
         return 0, "daily limit of 4 Shorts reached"
     if manual:
         return remaining, "manual run"
+    try:
+        import os as _os
+        from .uploadlog import UPLOADS_JSONL
+        p_ = _os.path.join(_os.path.dirname(UPLOADS_JSONL), "supervisor.json")
+        if _os.path.exists(p_) and json.load(open(p_, encoding="utf-8")).get("feedback_strategy") == "all_slots":
+            # Feedback asked for more effort: post 1 Short in each of the 4 slots, still max 4/day.
+            return min(1, remaining), f"feedback strategy all_slots: 1 Short in slot {slot:02d}:00 UTC"
+    except Exception:
+        pass
     best = best_slots(scores)
     if slot in best:
         return min(PER_SLOT, remaining), f"slot {slot:02d}:00 UTC is a chosen slot {best}"

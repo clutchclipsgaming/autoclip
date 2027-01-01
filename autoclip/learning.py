@@ -365,6 +365,11 @@ class Selector:
             self.supervisor = {}
         if self.supervisor.get("suppression_mode"):
             self.exploit = max(self.exploit, 0.9)   # lean on the best historical style
+        fb = self.supervisor.get("feedback_strategy")
+        if fb == "exploit_good":
+            self.exploit = max(self.exploit, 0.85)
+        elif fb == "stronger_hooks":
+            self.exploit = min(self.exploit, 0.5)   # test new packaging; caps and diversity limits unchanged
 
     def has_data(self):
         return any((self.stats.get("features") or {}).get(f) for f in OPTIONS)

@@ -1202,6 +1202,10 @@ function runDaily_() {
   }
   if (insights && insights.learned_this_week) status_(doc, String(insights.learned_this_week), false);
 
+  try {
+    appendDashboard_(doc, data, previous, reportHistory_(), analytics, health, collections, gain);
+  } catch (e) { Logger.log('Dashboard unavailable: ' + err_(e)); }
+
   doc.h('Clutch Clips Gaming — ' + stamp_(now));
   if (data) {
     doc.p('Subscribers: ' + (data.subs === null ? 'hidden' : fmt_(data.subs)) +
@@ -1685,4 +1689,163 @@ function fetchRepoJson_(path) {
   });
   if (res.getResponseCode() !== 200) return null;
   return JSON.parse(res.getContentText());
+}
+
+/* ---------- Dashboard and owner feedback buttons ---------- */
+
+function feedbackToken_() {
+  var p = props_();
+  var t = p.getProperty('FEEDBACK_TOKEN');
+  if (!t) {
+    t = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    p.setProperty('FEEDBACK_TOKEN', t);
+  }
+  return t;
+}
+
+/** Run once after deploying the web app. Logs the web app URL and the feedback token for setup. */
+function feedbackSetup() {
+  var t = feedbackToken_();
+  var url = '';
+  try { url = ScriptApp.getService().getUrl() || ''; } catch (e) { url = ''; }
+  Logger.log('FEEDBACK_TOKEN=' + t);
+  Logger.log('FEEDBACK_URL=' + (url || '(deploy the web app first, then run feedbackSetup again)'));
+  return {url:url, token:t};
+}
+
+function tokenOk_(t) {
+  var want = props_().getProperty('FEEDBACK_TOKEN') || '';
+  t = String(t || '');
+  if (!want || t.length !== want.length) return false;
+  var diff = 0;
+  for (var i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ t.charCodeAt(i);
+  return diff === 0;
+}
+
+function feedbackHistory_() {
+  try { return JSON.parse(props_().getProperty('FEEDBACK_HISTORY') || '[]'); } catch (e) { return []; }
+}
+
+function page_(title, body) {
+  var html = '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>' + esc_(title) + '</title></head><body style="font-family:Arial,sans-serif;background:#0d0d14;color:#fff;' +
+    'text-align:center;padding:40px 18px;"><div style="font-size:26px;font-weight:bold;margin-bottom:14px;">' + esc_(title) +
+    '</div><div style="font-size:18px;line-height:1.5;">' + esc_(body) + '</div></body></html>';
+  return HtmlService.createHtmlOutput(html).addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  if (!tokenOk_(p.t)) return page_('Link not valid', 'Please use the buttons in the daily Clutch Clips email.');
+  if (p.action === 'feedback') {
+    return ContentService.createTextOutput(JSON.stringify({items:feedbackHistory_()}))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  var fb = String(p.fb || '');
+  if (['good','bad','stuck'].indexOf(fb) < 0) return page_('Nothing to record', 'Please use the buttons in the daily email.');
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(10000); } catch (err) {}
+  try {
+    var h = feedbackHistory_();
+    h.push({fb:fb, ts:new Date().toISOString()});
+    h = h.slice(-30);
+    props_().setProperty('FEEDBACK_HISTORY', JSON.stringify(h));
+  } finally {
+    try { lock.releaseLock(); } catch (err2) {}
+  }
+  var label = fb === 'good' ? 'Doing good' : (fb === 'bad' ? 'Not good' : 'Stuck');
+  return page_('Got it - ' + label, 'The autopilot will adjust on its next run. You can close this page.');
+}
+
+function closestSnap_(history, target) {
+  var best = null;
+  (history || []).forEach(function (h) {
+    if (!best || Math.abs(h.time - target) < Math.abs(best.time - target)) best = h;
+  });
+  return best;
+}
+
+function dashCell_(label, value, sub) {
+  return '<td style="width:50%;padding:10px;border:1px solid #e5e7eb;vertical-align:top;background:#ffffff;">' +
+    '<div style="font-size:12px;color:#6b7280;">' + esc_(label) + '</div>' +
+    '<div style="font-size:20px;font-weight:bold;color:#111827;overflow-wrap:anywhere;">' + value + '</div>' +
+    (sub ? '<div style="font-size:12px;color:#374151;">' + esc_(sub) + '</div>' : '') + '</td>';
+}
+
+function fbButton_(url, label, bg) {
+  return '<a href="' + esc_(url) + '" style="display:block;background:' + bg + ';color:#ffffff;text-decoration:none;' +
+    'font-size:18px;font-weight:bold;padding:14px 10px;margin:8px 0;border-radius:10px;text-align:center;">' + label + '</a>';
+}
+
+function appendDashboard_(doc, data, previous, history, analytics, health, collections, gain) {
+  var now = Date.now();
+  var rows = [], text = ['Dashboard'];
+  var today = data && previous ? Math.max(0, data.views - previous.views) : (gain !== null && gain !== undefined ? gain : null);
+  var s7 = closestSnap_(history, now - 7 * CC.DAY);
+  var s14 = closestSnap_(history, now - 14 * CC.DAY);
+  var last7 = data && s7 && s7.time < now - 3 * CC.DAY ? Math.max(0, data.views - s7.views) : null;
+  var prev7 = s7 && s14 && s14.time < s7.time - 3 * CC.DAY ? Math.max(0, s7.views - s14.views) : null;
+  var arrow = '';
+  if (last7 !== null && prev7 !== null) arrow = last7 > prev7 ? ' \u25B2' : (last7 < prev7 ? ' \u25BC' : ' \u25B6');
+  var subs = data ? data.subs : null;
+  var subsDelta = data && previous && data.subs !== null && previous.subs !== null ? data.subs - previous.subs : null;
+  var week = data ? data.videos.filter(function (v) { return v.published >= now - 7 * CC.DAY; }) : [];
+  var best = null;
+  week.forEach(function (v) { if (!best || v.views > best.views) best = v; });
+  var money = collections && collections.length ? 'Ready to collect' : 'Nothing to collect yet';
+  var healthTxt = health && health.status ? String(health.status) : 'not reported yet';
+
+  rows.push('<tr>' + dashCell_('Views today', today === null ? '\u2014' : fmt_(today)) +
+    dashCell_('Views last 7 days' + arrow, last7 === null ? '\u2014' : fmt_(last7),
+      prev7 !== null ? 'previous 7 days: ' + fmt_(prev7) : '') + '</tr>');
+  rows.push('<tr>' + dashCell_('Subscribers', subs === null ? '\u2014' : fmt_(subs),
+      subsDelta !== null ? (subsDelta >= 0 ? '+' : '') + subsDelta + ' since last report' : '') +
+    dashCell_('Uploads this week', fmt_(week.length)) + '</tr>');
+  var bestHtml = best ? '<a href="https://youtube.com/watch?v=' + encodeURIComponent(best.id) +
+    '" style="color:#174ea6;">' + esc_(best.title) + '</a> (' + fmt_(best.views) + ' views)' : '\u2014';
+  rows.push('<tr>' + dashCell_('Campaign money', esc_(money)) +
+    '<td style="width:50%;padding:10px;border:1px solid #e5e7eb;vertical-align:top;">' +
+    '<div style="font-size:12px;color:#6b7280;">Best video this week</div>' +
+    '<div style="font-size:15px;font-weight:bold;overflow-wrap:anywhere;">' + bestHtml + '</div></td></tr>');
+
+  var shorts90 = analytics && analytics.views !== undefined ? analytics.views : null;
+  var subPct = subs !== null ? Math.min(100, Math.round(subs / 500 * 100)) : null;
+  var viewPct = shorts90 !== null ? Math.min(100, Math.round(shorts90 / 3000000 * 100)) : null;
+  function bar_(pct) {
+    if (pct === null) return '';
+    return '<div style="background:#e5e7eb;border-radius:6px;height:10px;margin-top:4px;"><div style="background:#16a34a;height:10px;border-radius:6px;width:' + pct + '%;"></div></div>';
+  }
+  var ypp = '<div style="font-size:13px;color:#374151;">Subscribers: ' + (subs === null ? '\u2014' : fmt_(subs)) + ' / 500' +
+    (subPct !== null ? ' (' + subPct + '%)' : '') + '</div>' + bar_(subPct) +
+    '<div style="font-size:13px;color:#374151;margin-top:6px;">Shorts views (90 days): ' +
+    (shorts90 === null ? '\u2014' : fmt_(shorts90)) + ' / 3,000,000' + (viewPct !== null ? ' (' + viewPct + '%)' : '') + '</div>' + bar_(viewPct);
+  rows.push('<tr>' + dashCell_('Autopilot health', esc_(healthTxt)) +
+    '<td style="width:50%;padding:10px;border:1px solid #e5e7eb;vertical-align:top;">' +
+    '<div style="font-size:12px;color:#6b7280;">Progress to fan funding (YPP)</div>' + ypp + '</td></tr>');
+
+  var html = '<div style="margin:6px 0 14px;"><div style="font-size:18px;font-weight:bold;margin:0 0 6px;color:#111827;">Dashboard</div>' +
+    '<table role="presentation" style="width:100%;border-collapse:collapse;table-layout:fixed;">' + rows.join('') + '</table>';
+  text.push('Views today: ' + (today === null ? '-' : today) + ' | Views last 7 days: ' + (last7 === null ? '-' : last7) +
+    ' | Subscribers: ' + (subs === null ? '-' : subs) + ' | Uploads this week: ' + week.length);
+
+  if (health && health.last_feedback) {
+    html += '<div style="font-size:15px;margin:10px 0 2px;color:#111827;">' + esc_(health.last_feedback) + '</div>';
+    text.push(health.last_feedback);
+  }
+  if (health && health.trying_now) {
+    html += '<div style="font-size:15px;margin:2px 0 8px;color:#111827;">' + esc_(health.trying_now) + '</div>';
+    text.push(health.trying_now);
+  }
+  var url = '';
+  try { url = ScriptApp.getService().getUrl() || ''; } catch (e) { url = ''; }
+  if (url) {
+    var t = encodeURIComponent(feedbackToken_());
+    var base = url + (url.indexOf('?') >= 0 ? '&' : '?');
+    html += '<div style="font-size:14px;margin:10px 0 2px;color:#374151;">How is it going? Tap one:</div>' +
+      fbButton_(base + 'fb=good&t=' + t, '\uD83D\uDC4D Doing good', '#16a34a') +
+      fbButton_(base + 'fb=bad&t=' + t, '\uD83D\uDC4E Not good', '#d97706') +
+      fbButton_(base + 'fb=stuck&t=' + t, '\uD83C\uDD98 Stuck', '#dc2626');
+  }
+  html += '</div>';
+  doc.raw(html, text.join('\n'));
 }

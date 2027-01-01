@@ -398,11 +398,74 @@ def main():
 
     if sup.get("replacements_due"):
         rep.lines.append(f"Replacements queued: {sup['replacements_due']}.")
+
+    fb_lines = {}
+    try:
+        from . import feedback
+        fbstate = feedback.load("feedback_state.json", {})
+
+        def diagnose():
+            cleared = []
+            # clear temporary, non-claim throttles older than 3 days
+            until = parse_time(sup.get("quota_reduced_until"))
+            if until and until <= now:
+                sup.pop("quota_reduced_until", None); sup["max_shorts_per_day"] = None
+                cleared.append("expired quota throttle")
+            if sup.get("quality_tighten") and not any(
+                    not e.get("passed") for e in read_jsonl(qa_log_path())
+                    if (parse_time(e.get("at")) or now) > now - datetime.timedelta(days=3)):
+                sup["quality_tighten"] = False; sup["skip_hook_styles"] = []
+                cleared.append("quality tightening")
+            stats = _load(os.path.join(STATE, "style_stats.json"), None)
+            if stats is not None and not isinstance(stats.get("videos", {}), dict):
+                if not a.dry_run:
+                    _save(os.path.join(STATE, "style_stats.json"),
+                          {"updated_at": None, "videos": {}, "features": {}, "streamers": {}})
+                cleared.append("corrupt learning data reset to defaults")
+            retried = False
+            if repo and not a.dry_run:
+                try:
+                    failed = [r for r in recent_runs(repo, 24, now) if r.get("conclusion") in ("failure", "timed_out")]
+                    key = "stuck-" + now.strftime("%Y-%m-%d")
+                    if failed and key not in sup.setdefault("retried", {}):
+                        retried = dispatch(repo, "clips")
+                        if retried:
+                            sup["retried"][key] = _iso(now)
+                except Exception as e:
+                    log(f"stuck diagnosis: retry check failed: {e}")
+            return {"cleared": cleared, "retried_failed_run": retried,
+                    "health_status": rep.level, "uploads_paused": bool(sup.get("uploads_paused"))}
+
+        items = [] if os.environ.get("FEEDBACK_DISABLED") else feedback.fetch_feedback()
+        records = feedback.apply_feedback(items, fbstate, now, stuck_handler=diagnose, dry=a.dry_run)
+        for rec in records:
+            if rec["result"] == "diagnosis":
+                d = rec.get("diagnosis") or {}
+                rep.lines.append("Stuck feedback: self-check done" +
+                                 (f"; cleared {', '.join(d['cleared'])}" if d.get("cleared") else "") +
+                                 ("; retried a failed run" if d.get("retried_failed_run") else "") + ".")
+                if rep.level == "ok" and not sup.get("uploads_paused"):
+                    rep.lines.append("Stuck feedback: the autopilot looks healthy; views usually take days to build.")
+            else:
+                rep.lines.append(f"Feedback {rec['fb']}: {rec['result']}" + (f" ({rec['note']})" if rec.get("note") else ""))
+        if not a.dry_run:
+            for rec in records:
+                feedback.append_log(rec)
+            feedback.save("feedback_state.json", fbstate)
+        fb_lines = feedback.summary_lines(fbstate, now)
+        for k in ("last_feedback", "trying_now"):
+            if k in fb_lines:
+                rep.lines.append(fb_lines[k])
+        act = feedback.active_strategy(fbstate, now)
+        fb_lines["active_strategy"] = act["strategy"] if act else None
+        sup["feedback_strategy"] = act["strategy"] if act else None
+    except Exception as e:
+        rep.warn(f"Feedback handling failed: {str(e)[:120]}")
     if not rep.lines:
         rep.lines.append("Everything looks normal.")
     health = {"updated_at": _iso(now), "status": rep.level, "summary": f"Autopilot health: {rep.level}",
               "lines": rep.lines, "auto_fixes": rep.fixes, "action_items": rep.actions,
-              "uploads_paused": sup["uploads_paused"]}
+              "uploads_paused": sup["uploads_paused"], **fb_lines}
     if a.dry_run:
         out = a.out or os.path.join(ROOT, "out", "health.dry.json")
         os.makedirs(os.path.dirname(out), exist_ok=True)
