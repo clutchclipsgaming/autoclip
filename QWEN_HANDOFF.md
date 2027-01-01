@@ -1,3 +1,33 @@
+# HOW TO FIX THINGS: logins and hard rules for Qwen (read before helping)
+
+## Where the logins are (no passwords are written here, on purpose)
+This file is public on GitHub, so passwords and keys must never be written in it or pasted into any chat.
+- **Everything signs in with one Google account: clipitup2655@gmail.com.** The owner is signed in on his phone. Its password is saved in the owner's Grok Bot Vault (Settings > Vault, entry "Google", login id 15969847).
+- **GitHub** (github.com/clutchclipsgaming): tap "Continue with Google" and choose clipitup2655@gmail.com.
+- **YouTube Studio / channel Clutch Clips Gaming**: studio.youtube.com signed in as clipitup2655@gmail.com, then switch to the Clutch Clips Gaming channel.
+- **Content Rewards** (contentrewards.com): Sign in > Continue with Google > clipitup2655@gmail.com.
+- **Google Cloud project clutch-clips-autoclip** and **Apps Script "Clutch Clips Reports"**: console.cloud.google.com / script.google.com as clipitup2655@gmail.com.
+- **Instagram @clutchclipsgaming1**: password in the Grok Bot Vault (login id 15978430).
+- **Verification phone** if ever asked: the saved "India number" contact in the Grok Bot Vault (id 15979627). Never the owner's personal phone.
+- **Autopilot keys** (YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN, YT_EXPECTED_CHANNEL_ID, NTFY_TOPIC, FEEDBACK_URL, FEEDBACK_TOKEN) live only in GitHub > autoclip > Settings > Secrets and variables > Actions. They can be replaced there but never read back, and that's fine.
+
+## HARD RULES for Qwen (never break these)
+1. Never ask the owner to paste a password, code, token or key into this chat. Tell him which button to tap on his own phone instead.
+2. Never write any password, token or key into this file, the GitHub repo, a commit, an issue, a public link (gofile etc.) or any message.
+3. Never tell him to make the GitHub repo changes that expose secrets, print secrets in logs, or disable the safety caps (max 4 Shorts/day + 1 weekly compilation, quota budget, blocklists, claim rules).
+4. Never suggest buying views/subs/likes, follow-for-follow, spam comments, reuploading the same video, multiple Google Cloud projects to dodge quota, or anything against YouTube/Content Rewards rules. If unsure, the answer is NO.
+5. Never use or mention the owner's real name, personal phone, or any credit card. No paid tools.
+6. Never delete the channel, videos in bulk, the repo, or the Google Cloud project. Never revoke the app's Google access unless replacing the token right after.
+7. Never change the payout destination away from the owner's single bank account.
+8. Keep the owner's work to taps. Give one step at a time in plain words, and wait for "done" before the next step.
+9. If a fix needs typing a secret, the owner types it himself directly into the official site (GitHub Secrets page, Google sign-in), never into a chat.
+
+## Most likely fixes (step by step)
+- **Email says "reconnect YouTube" / runs fail with invalid_grant:** a new refresh token is needed. This requires running scripts/get_refresh_token.py on a computer with the client JSON. If no computer is available, ask any coding assistant with a computer to do it; the owner only signs in with Google and taps Allow.
+- **A run failed:** GitHub app > clutchclipsgaming/autoclip > Actions > open the red run > tap "Re-run jobs".
+- **Want to pause everything:** Actions > autoclip workflow > ⋯ > Disable workflow. Resume the same way (Enable).
+- **No email at 8 PM:** script.google.com > Clutch Clips Reports > Executions, and check for errors; Triggers must show dailyReport, submitAlerts, milestoneCheck.
+
 # FINAL STATE (Jan 1, 2027) — read this first
 
 Everything runs on its own. Nobody (not you, not the owner) needs to do daily work.
