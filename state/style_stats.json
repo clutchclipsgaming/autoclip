@@ -1,0 +1,128 @@
+{
+ "features": {
+  "caption_style": {},
+  "hook_style": {
+   "top_yellow": {
+    "avg_views": 571.0,
+    "avg_views_per_day": 516.474,
+    "count": 1,
+    "score": 516.474,
+    "views": 571
+   }
+  },
+  "hook_type": {
+   "curiosity": {
+    "avg_views": 571.0,
+    "avg_views_per_day": 516.474,
+    "count": 1,
+    "score": 516.474,
+    "views": 571
+   }
+  },
+  "length": {
+   "35-50": {
+    "avg_views": 571.0,
+    "avg_views_per_day": 516.474,
+    "count": 1,
+    "score": 516.474,
+    "views": 571
+   }
+  },
+  "tag_set": {},
+  "title_template": {}
+ },
+ "metric": "views per day, age floored to 12 hours",
+ "streamers": {
+  "lacy": {
+   "avg_views": 285.5,
+   "avg_views_per_day": 258.237,
+   "count": 2,
+   "views": 571
+  },
+  "yourragegaming": {
+   "avg_views": 1.0,
+   "avg_views_per_day": 0.905,
+   "count": 1,
+   "views": 1
+  }
+ },
+ "updated_at": "2027-01-01T02:32:01+00:00",
+ "videos": {
+  "-FzL2NXtUP8": {
+   "age_hours": 2.53,
+   "comments": 0,
+   "eligible": false,
+   "likes": 0,
+   "posted_at": "2027-01-01",
+   "privacy": "public",
+   "score": 0.0,
+   "streamer": "",
+   "style": {},
+   "views": 0
+  },
+  "HZbjDCu-IOo": {
+   "age_hours": 26.53,
+   "comments": 0,
+   "eligible": true,
+   "likes": 0,
+   "posted_at": "2026-12-31",
+   "privacy": "public",
+   "score": 0.905,
+   "streamer": "yourragegaming",
+   "style": {},
+   "views": 1
+  },
+  "eiCp4mRcnSc": {
+   "age_hours": 2.53,
+   "comments": 0,
+   "eligible": false,
+   "likes": 0,
+   "posted_at": "2027-01-01",
+   "privacy": "public",
+   "score": 2.0,
+   "streamer": "lacy",
+   "style": {},
+   "views": 1
+  },
+  "n-2Nb8e57FU": {
+   "age_hours": 26.53,
+   "comments": 0,
+   "eligible": true,
+   "likes": 0,
+   "posted_at": "2026-12-31",
+   "privacy": "public",
+   "score": 0.0,
+   "streamer": "lacy",
+   "style": {},
+   "views": 0
+  },
+  "oaIgMgQJz-0": {
+   "age_hours": 26.53,
+   "comments": 0,
+   "eligible": true,
+   "likes": 3,
+   "posted_at": "2026-12-31",
+   "privacy": "public",
+   "score": 516.474,
+   "streamer": "lacy",
+   "style": {
+    "hook_style": "top_yellow",
+    "hook_type": "curiosity",
+    "length": "35-50"
+   },
+   "views": 571
+  },
+  "p-t7e2pFXGg": {
+   "age_hours": 2.53,
+   "comments": 0,
+   "eligible": false,
+   "likes": 0,
+   "posted_at": "2027-01-01",
+   "privacy": "public",
+   "score": 2.0,
+   "streamer": "",
+   "style": {},
+   "views": 1
+  }
+ }
+}

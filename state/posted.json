@@ -1,6 +1,24 @@
 {
- "runs": [],
+ "runs": [
+  {
+   "at": "2027-01-01T02:32:00+00:00",
+   "checked": 1,
+   "posted": 1
+  }
+ ],
  "used": {
+  "AmazonianOptimisticSnakeGingerPower-s1nhelwwhD1oN2fV": {
+   "campaign": "Lacy pool",
+   "instagram": "https://www.instagram.com/reel/Dhob6yqNrGl/",
+   "manual": true,
+   "posted_at": "2027-01-01",
+   "source": "https://www.twitch.tv/lacy/clip/AmazonianOptimisticSnakeGingerPower-s1nhelwwhD1oN2fV",
+   "status": "posted",
+   "streamer": "lacy",
+   "title": "Lacy Swears He Didn't Touch His Brother's Gingerbread House \ud83d\ude02",
+   "transcript": "Oh, I swear. How? Oh my god, it cracked on the ground. Dude! No, no, no, you did that. I didn't touch it. You touched it guys, it was literally fine. I did not hit your s***. I literally fell and cracked on the ground. Dude. Look. Oh my god. It's still fixable. It's all about, remember, it's all about perseverance Luke, it's all about perseverance. Oh, it's still fine! It's still fine. Move over! I gotta get to this side of my gingerbread.",
+   "youtube": "https://youtube.com/shorts/eiCp4mRcnSc"
+  },
   "SuperDaintyCatTheThing-OsxQc5sR5nmPb_uB": {
    "instagram": "https://www.instagram.com/reel/DhmWJ8sPZyA/",
    "manual": true,
@@ -11,6 +29,26 @@
    "title": "Lacy Reveals His Evil Plan for Ron's 72-Hour Challenge \ud83d\ude08",
    "transcript": "evil plan. As you guys know, Ron is about to go into a whiteroom. Ron was very adamant about texting me, texting to group chat, that no one is allowed to mess with him. No one is allowed to talk to him. No one is allowed to interact with him, cause it would ruin the white room. So, what I'm gonna do is, I'm not gonna interact with Ron, I'm not gonna troll Ron, but I'm gonna wait until two hours before the ball drops on New Year's, and I'm gonna go down and I'm gonna open the door and tell him the ball dropped. Because then, Ron will never be able to say he completed 72 hours in a white room, he will only have completed 70, so he will fail the challenge will do all the work leading up to it, but technically he will fail the challenge. So I'm actually going to do that and",
    "youtube": "https://youtube.com/shorts/n-2Nb8e57FU"
+  },
+  "ZanySuaveBoarRlyTho-JOKvi2XT3Fx7IEOq": {
+   "instagram": "",
+   "posted_at": "2027-01-01T02:32:38+00:00",
+   "source": "https://www.twitch.tv/lacy/clip/ZanySuaveBoarRlyTho-JOKvi2XT3Fx7IEOq",
+   "status": "posted",
+   "streamer": "lacy",
+   "style": {
+    "caption_style": "two_line_subtitle",
+    "combo": "curiosity|top_yellow|two_line_subtitle|12-20",
+    "hook_style": "top_yellow",
+    "hook_type": "curiosity",
+    "length": "12-20",
+    "selection": "exploit",
+    "tag_set": "shorts_discovery",
+    "title_template": "streamer_question"
+   },
+   "title": "Can Lacy pull off this play? #shorts",
+   "transcript": "Oh Used to be pro. Yes. So like really when when when we're casting this tournament hosting this tournament I want uh -huh. I want you to like no, I don't want I don't need taught anything talk about Talk about all the in -game depth little secrets. I want to know cuz I mean, you know won't treat you like a pro you are a pro. So it's like, you know Okay, nice. Nice. All right. Well, I will not Hold your hand",
+   "youtube": "https://youtube.com/shorts/5Ni1vnSCoQY"
   },
   "manual-lacy-jynxzi-oaIgMgQJz-0": {
    "instagram": "https://www.instagram.com/reel/DhmQvqUhtS0/",
@@ -34,37 +72,25 @@
    "transcript": "Oh, he on my back! The dog on my back! We outta here!",
    "youtube": "https://youtube.com/shorts/HZbjDCu-IOo"
   },
-  "tyr-core-urban-fight": {
-   "manual": true,
-   "posted_at": "2027-01-01",
-   "status": "posted",
-   "campaign": "Tyr",
-   "source": "Steam Tyr Core trailer",
-   "title": "Urban Tank Fights Get Messy Fast in Tyr #ad #shorts",
-   "youtube": "https://youtube.com/shorts/p-t7e2pFXGg",
-   "instagram": "https://www.instagram.com/reel/Dhoa-d1O83Q/"
-  },
   "tyr-core-teamwork": {
-   "manual": true,
-   "posted_at": "2027-01-01",
-   "status": "posted",
    "campaign": "Tyr",
-   "source": "Steam Tyr Core trailer",
-   "title": "Work With Your Team to Win in Tyr #ad #shorts",
-   "youtube": "https://youtube.com/shorts/-FzL2NXtUP8",
-   "instagram": ""
-  },
-  "AmazonianOptimisticSnakeGingerPower-s1nhelwwhD1oN2fV": {
+   "instagram": "",
    "manual": true,
    "posted_at": "2027-01-01",
+   "source": "Steam Tyr Core trailer",
    "status": "posted",
-   "streamer": "lacy",
-   "campaign": "Lacy pool",
-   "source": "https://www.twitch.tv/lacy/clip/AmazonianOptimisticSnakeGingerPower-s1nhelwwhD1oN2fV",
-   "title": "Lacy Swears He Didn't Touch His Brother's Gingerbread House \ud83d\ude02",
-   "youtube": "https://youtube.com/shorts/eiCp4mRcnSc",
-   "instagram": "https://www.instagram.com/reel/Dhob6yqNrGl/",
-   "transcript": "Oh, I swear. How? Oh my god, it cracked on the ground. Dude! No, no, no, you did that. I didn't touch it. You touched it guys, it was literally fine. I did not hit your s***. I literally fell and cracked on the ground. Dude. Look. Oh my god. It's still fixable. It's all about, remember, it's all about perseverance Luke, it's all about perseverance. Oh, it's still fine! It's still fine. Move over! I gotta get to this side of my gingerbread."
+   "title": "Work With Your Team to Win in Tyr #ad #shorts",
+   "youtube": "https://youtube.com/shorts/-FzL2NXtUP8"
+  },
+  "tyr-core-urban-fight": {
+   "campaign": "Tyr",
+   "instagram": "https://www.instagram.com/reel/Dhoa-d1O83Q/",
+   "manual": true,
+   "posted_at": "2027-01-01",
+   "source": "Steam Tyr Core trailer",
+   "status": "posted",
+   "title": "Urban Tank Fights Get Messy Fast in Tyr #ad #shorts",
+   "youtube": "https://youtube.com/shorts/p-t7e2pFXGg"
   }
  }
 }
