@@ -161,6 +161,29 @@ def similar(text_a, text_b):
 SENSITIVE = re.compile(r"\b(autis\w*|down syndrome|suicid\w*|rape\w*)\b", re.I)
 
 
+GENERIC_CAPTIONS = ["Chat lost it here", "No one expected this", "Wait for it...", "This got out of hand",
+                    "Pure chaos", "Watch till the end", "Things escalated quickly", "An instant classic",
+                    "Nobody saw this coming", "The timing was perfect"]
+
+
+def rough_caption(t):
+    """True when a caption reads like an incomplete or rough transcript fragment."""
+    words = re.findall(r"[a-zA-Z']+", t.lower())
+    if len(words) < 3:
+        return True
+    if t.rstrip().endswith(("...", "..")):
+        return True
+    dangling = {"and", "but", "the", "a", "to", "i", "also", "you", "is", "about", "of", "so", "that", "then",
+                "my", "your", "he", "she", "it", "we", "they", "or", "if", "with", "for", "in", "on", "at"}
+    if words[-1] in dangling or words[0] in {"and", "but", "or"}:
+        return True
+    if re.search(r"[?!]\s+\w", t):          # two sentences glued together, e.g. "Swear How? got a crack"
+        return True
+    if "?" in t and not t.rstrip().endswith("?"):
+        return True
+    return False
+
+
 def transcript_caption(segments, max_words=7):
     """Short caption from the clip's first confident sentence, cut at a sentence end when possible."""
     words = [w for s in segments for w in s.get("words", []) if float(w.get("p", 1)) >= 0.5]
@@ -175,7 +198,8 @@ def transcript_caption(segments, max_words=7):
         if len(picked) >= max_words:
             break
     t = clean_text(" ".join(picked)).strip(" .,!?")
-    if len(t.split()) < 3 or SENSITIVE.search(t):
+    ended = bool(picked) and bool(re.search(r"[.!?]$|\.\.\.$", picked[-1] + ("" if not words else "")))
+    if len(t.split()) < 3 or SENSITIVE.search(t) or rough_caption(t):
         return ""
     return t
 
@@ -694,6 +718,16 @@ def main():
         log(f"compilation: only {len(chosen)} usable clips; skipping this week")
         return 0 if a.dry_run else 1
     ordered = countdown_order(chosen)
+    n_all = len(ordered)
+    for i, c in enumerate(ordered):
+        rank = n_all - i
+        if rough_caption(c["context"]) or c["context"].lower().endswith(" moment"):
+            c["context"] = GENERIC_CAPTIONS[(rank + n_all) % len(GENERIC_CAPTIONS)]
+    seen = set()
+    for i, c in enumerate(ordered):
+        if c["context"] in seen:
+            c["context"] = next(g for g in GENERIC_CAPTIONS if g not in seen)
+        seen.add(c["context"])
     week_label = "WEEK OF " + (now - datetime.timedelta(days=now.weekday())).strftime("%b %d, %Y").upper()
     video, timeline = render_compilation(ordered, out_dir, cfg, cc, week_label)
     meta = make_compilation_metadata(ordered, timeline, now)
@@ -724,6 +758,16 @@ def main():
         thumb_status = set_thumbnail(yt, vid, thumb)
         privacy = youtube.video_privacy(yt, vid)
         at = utcnow().isoformat(timespec="seconds")
+        extra = {}
+        try:
+            from . import creator
+            quota = creator.Quota(persist=True)
+            quota.charge("upload", note="compilation")
+            if thumb_status == "set":
+                quota.charge("list", note="thumbnail")
+            extra = creator.after_upload(yt, vid, cid, None, None, quota, long=True)
+        except Exception as e:
+            log(f"compilation: comment/playlist skipped: {e}")
         # campaign stays a plain label (not an object) so the submission-alert email never treats a
         # long video as a Short to submit.
         append_upload_record({"type": "long", "posted_at": at, "uploaded_at": at, "video_id": vid,
@@ -733,7 +777,8 @@ def main():
                               "clips": [c["slug"] for c in ordered], "duration": qa["duration"],
                               "thumbnail": thumb_status, "tags": meta["tags"], "hashtags": meta["hashtags"],
                               "campaign": "-", "instagram": None, "submitted_to_campaign": False,
-                              "run_id": os.environ.get("GITHUB_RUN_ID") or now.isoformat(timespec="seconds")})
+                              "run_id": os.environ.get("GITHUB_RUN_ID") or now.isoformat(timespec="seconds"),
+                              **extra})
         append_log([f"| {at[:16].replace('T', ' ')} | weekly compilation | {meta['title'].replace('|', '/')} | {url} | - | "
                     f"{len(ordered)} clips | - | {privacy} |"])
         summary.update(youtube=url, thumbnail_status=thumb_status, privacy=privacy)

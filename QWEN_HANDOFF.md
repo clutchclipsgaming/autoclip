@@ -173,3 +173,12 @@ publicly. Code: `autoclip/compilation.py`; settings: optional `compilation:` blo
 Manual: Actions > Run workflow > task = compilation (dry_run = render only). Log records have `"type": "long"` in
 `state/uploads.jsonl`. Custom thumbnails may be refused until the channel is phone-verified; that does not fail the run.
 Details: RUNBOOK.md section 17.
+
+## Creator-level automation (added Jan 1, 2027)
+After each upload the channel posts one varied call-to-action comment on its own video (no replies to viewers, no pinning)
+and adds it to a playlist (Lacy / YourRAGE / Weekly Top Moments / new streamer). Each Shorts run scouts other hot gaming
+streamers by Twitch clip velocity and uses about 15% of uploads for them, keeping Lacy at 55% or more. Shorts runs are
+scheduled at 00:00, 02:00, 06:00 and 10:00 UTC; the bot picks the 2 best slots from view data, max 4 Shorts per day.
+Quota is tracked in `state/quota.json` (budget 9,000 per quota day); comments and playlist adds are dropped before uploads.
+Learning uses views at 24 h and 72 h. `state/insights.json` summarises what the bot learned. Code: `autoclip/creator.py`.
+Details: RUNBOOK.md section 18.

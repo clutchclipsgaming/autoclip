@@ -21,6 +21,16 @@ from .faces import FaceQualityError
 from .qa import check_video
 
 
+def learning_stats_cache():
+    from .learning import load_stats
+    return load_stats()
+
+
+def creator_uploads():
+    from .learning import read_uploads
+    return read_uploads()
+
+
 def parse_args():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true", help="no uploads, no state changes")
@@ -49,14 +59,32 @@ def main():
 
     now = utcnow()
     today = now.strftime("%Y-%m-%d")
+    from . import creator
+    quota = creator.Quota(persist=not a.dry_run, now=now)
+    schedule = os.environ.get("SCHEDULE_CRON", "").strip()
+    slot = creator.slot_of(now, schedule)
+    done_today = sum(1 for v in state["used"].values()
+                     if v.get("status") == "posted" and str(v.get("posted_at", "")).startswith(today))
+    try:
+        slot_scores = creator.slot_scores(learning_stats_cache(), creator_uploads())
+    except Exception as e:
+        log(f"posting-time learning unavailable: {e}")
+        slot_scores = {}
+    slot_want, slot_reason = creator.slot_decision(slot, slot_scores, done_today, manual=not schedule)
+    log(f"posting slot decision: {slot_reason} -> up to {slot_want} Shorts")
+    if slot_want == 0 and not a.dry_run:
+        return 0
     if not a.dry_run:
-        done_today = sum(1 for v in state["used"].values()
-                         if v.get("status") == "posted" and str(v.get("posted_at", "")).startswith(today))
-        cap = int(ucfg.get("max_per_day", 6))
+        cap = min(int(ucfg.get("max_per_day", 6)), creator.MAX_SHORTS_PER_DAY)
         if done_today >= cap:
             log(f"daily cap reached ({done_today}/{cap}); nothing to do")
             return 0
         want = min(want, cap - done_today)
+    if not a.dry_run:
+        want = min(want, slot_want)
+        if not quota.upload_allowed(now):
+            log(f"quota budget reached ({quota.used} units used this quota day); no uploads this run")
+            return 0
     log(f"target clips this run: {want}{' (dry run)' if a.dry_run else ''}")
 
     out_dir = a.out or os.path.join(ROOT, "out", now.strftime("%Y%m%d-%H%M%S") + ("-dry" if a.dry_run else ""))
@@ -76,6 +104,7 @@ def main():
             return 2
 
     selector = None
+    stats = {}
     if varied:
         from . import learning
         stats_client = yt
@@ -96,8 +125,44 @@ def main():
         log("streamer weights", json.dumps(weights))
         recent_streamers = [h.get("streamer") for h in history if h.get("streamer") in weights]
 
+    # Trend scout: ~15% exploration of other hot gaming streamers, ranked by Twitch clip velocity.
+    trends, scout_logins = [], set()
+    scout_cfg = cfg.get("scout") or {}
+    if scout_cfg.get("enabled", True):
+        try:
+            trends = creator.scout(cfg, now)
+            chosen_scouts = [t for t in trends if t["velocity"] > 0][:int(scout_cfg.get("top_n", 2))]
+            share = float(scout_cfg.get("share", 0.15))
+            if chosen_scouts and selector is not None:
+                # Exploration comes out of the non-Lacy share so Lacy keeps at least its min_share (55%).
+                lacy_floor = max([float(x.get("min_share", 0) or 0) for x in cfg["streamers"]
+                                  if x.get("login") == "lacy"] or [0.0])
+                others = sum(v for k, v in weights.items() if k != "lacy")
+                share = max(0.0, min(share, others - max(0.0, lacy_floor - weights.get("lacy", 0.0))))
+                if others > 0:
+                    weights = {k: (v if k == "lacy" else v * (others - share) / others) for k, v in weights.items()}
+                else:
+                    share = 0.0
+                for t in chosen_scouts:
+                    weights[t["login"]] = share / len(chosen_scouts)
+                    scout_logins.add(t["login"])
+                    cfg["streamers"].append({"login": t["login"], "display": t["display"], "tags": [],
+                                             "scout": True})
+                recent_streamers = [h.get("streamer") for h in history if h.get("streamer") in weights]
+                log("streamer weights incl. scout", json.dumps(weights))
+            log("trend scout: " + json.dumps([(t["login"], t["velocity"]) for t in trends]))
+            if not a.dry_run:
+                creator._save(creator.state_file("trends.json"), {"updated_at": now.isoformat(timespec="seconds"),
+                                                    "streamers": trends})
+        except Exception as e:
+            log(f"trend scout unavailable, continuing: {e}")
+
     blocklist = Blocklist()
     candidates = gather_candidates(cfg, state_for_pick)
+    try:
+        creator.add_velocity(candidates, now)
+    except Exception as e:
+        log(f"velocity ranking unavailable: {e}")
     log(f"{len(candidates)} unused candidates in duration range")
 
     ig_enabled = bool(cfg.get("instagram", {}).get("enabled")) and os.environ.get("IG_USER_ID") and os.environ.get("IG_ACCESS_TOKEN")
@@ -331,6 +396,17 @@ def main():
                 'run_id': os.environ.get('GITHUB_RUN_ID') or now.isoformat(timespec='seconds'),
             })
             save_state(state)
+            quota.charge("upload")
+            upload_rec["slot"] = slot
+            upload_rec["type"] = "short"
+            if clip["login"] in scout_logins:
+                upload_rec["scout"] = True
+            try:
+                extra = creator.after_upload(yt, vid, cid, clip["login"], clip["display"], quota,
+                                             uploads_still_planned=max(0, want - len(log_lines)))
+                upload_rec.update(extra)
+            except Exception as e:
+                log(f"creator extras failed (upload kept): {e}")
             append_upload_record(upload_rec)
             # one phone notification per upload, with the link and the campaign it may qualify for
             msg = f"{meta['title']}\n{url}" + (f"\nIG: {ig_url}" if ig_url else "")
@@ -362,6 +438,11 @@ def main():
     if not a.dry_run:
         state["runs"].append({"at": now.isoformat(timespec="seconds"), "posted": len(log_lines), "checked": checked})
         save_state(state)
+    try:
+        line = creator.write_insights(stats, slot_scores, trends, now, persist=not a.dry_run)
+        log(line)
+    except Exception as e:
+        log(f"insights not written: {e}")
     shutil.rmtree(work, ignore_errors=True)
     summary = {"dry_run": a.dry_run, "produced": len(results), "checked": checked,
                "seconds": round(time.time() - t0, 1),

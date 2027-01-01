@@ -688,3 +688,31 @@ Long videos earn much more per view than Shorts, and videos of 8+ minutes can ca
   A second compilation in the same ISO week is skipped automatically.
 - **Quota:** one upload is about 1,600 units plus 50 for the thumbnail. Sunday uses about 6,400 (Shorts) + 1,650 = 8,050
   of the 10,000 daily units.
+
+---
+
+## 18. Creator-level automation (added Jan 1, 2027)
+
+Code: `autoclip/creator.py`. Everything here is free and best-effort: a failure is logged and never fails an upload.
+
+- **Channel comment:** after each upload (Shorts and the weekly compilation) the channel posts one top-level comment
+  with a varied call to action (subscribe or a question). The API cannot pin comments. The bot only comments on its own
+  uploads and never replies to viewers. 50 quota units each.
+- **Playlists:** "Lacy Best Moments", "YourRAGE Best Moments", "Weekly Top Moments" (compilations) and
+  "<Streamer> Best Moments" for any new streamer. Created once if missing (ids cached in `state/playlists.json`),
+  then each upload is added to its playlist. 50 units per add, 50 per new playlist.
+- **Trend scout:** each Shorts run ranks other gaming streamers (Stable Ronaldo, Jynxzi, CaseOh, Kai Cenat, Adapt, Fanum)
+  by Twitch clip views per hour over the last 24-48 h, and gives the top 2 about 15% of uploads as exploration.
+  The share is taken from the non-Lacy part, so Lacy stays at or above 55%. Scout clips get no campaign tag.
+  Within each streamer, rising clips (views per hour) are tried first. Results: `state/trends.json`.
+- **Packaging learning:** the existing bandit already covers title templates and hook styles. Scores now use views at
+  24 h (first measurement 24-36 h after posting) or at 72 h (first measurement 72-96 h), falling back to views per day.
+- **Posting-time learning:** Shorts runs are scheduled at 00:00, 02:00, 06:00 and 10:00 UTC (09:00, 11:00, 15:00 and
+  19:00 JST). Each upload records its `slot`. Once at least 3 of the 4 slots have 3+ measured Shorts, the 2 best slots
+  are used; until then 00:00 and 02:00 UTC. A later slot catches up if fewer than 4 Shorts were posted that UTC day.
+  Hard limit: 4 Shorts per UTC day. Manual runs ignore slot choice but keep the daily limit.
+- **Quota budget:** `state/quota.json` tracks units used in the current quota day (midnight Pacific = 17:00 JST).
+  Budget 9,000. Comments and playlist adds are skipped first; uploads stop only if an upload would pass the budget.
+  On the quota day of the weekly compilation, 1,750 units are reserved for it.
+- **Insights:** `state/insights.json` has a "What the bot learned this week" line, slot scores and promising scout
+  streamers (future campaign ideas). The daily email does not read it yet.

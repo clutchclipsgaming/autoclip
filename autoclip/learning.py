@@ -165,8 +165,22 @@ def compute_stats(history, measurements, previous=None, now=None, scfg=None):
             continue
         age = max(0.0, (now - posted).total_seconds() / 3600.0)
         privacy = m.get("privacy") or h.get("privacy", "unknown")
-        score = float(m["views"]) / max(age, floor) * 24.0
+        # Packaging learning: keep the view count first seen after 24 h and after 72 h.
+        views_24h, views_72h = old.get("views_24h"), old.get("views_72h")
+        if vid in measurements:
+            if views_24h is None and 24 <= age < 36:
+                views_24h = int(m["views"])
+            if views_72h is None and 72 <= age < 96:
+                views_72h = int(m["views"])
+        if views_72h is not None:
+            score = float(views_72h) / 3.0          # views per day over the first 72 h
+        elif views_24h is not None:
+            score = float(views_24h)                # views in the first 24 h
+        else:
+            score = float(m["views"]) / max(age, floor) * 24.0
         videos[vid] = {
+            "views_24h": views_24h,
+            "views_72h": views_72h,
             "streamer": h.get("streamer", ""),
             "posted_at": h.get("posted_at"),
             "views": int(m["views"]),
