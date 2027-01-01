@@ -2,6 +2,7 @@
 import re
 from .common import clean_text, title_is_weak
 from .metadata import make_metadata, make_hook, make_title, _trim_tail
+from . import hooks as hq
 
 HOOK_TYPES = ["curiosity", "question", "quote", "wait_for_it", "stakes"]
 HOOK_STYLES = ["top_yellow", "white_box", "red_accent", "mid_frame_pop"]
@@ -217,9 +218,40 @@ def _best(ps, bonus=None):
 
 
 def generate_hook(hook_type, clip, segments):
-    """Generate a two-line hook from the transcript. Returns (hook, generated_from)."""
+    """Generate a validated hook, or use a vetted template for the clip's mood."""
+    if not hq.enough_transcript(segments):
+        return hq.fallback_hook(clip, segments, hook_type), "template_fallback"
+    hook, origin = _generate_hook(hook_type, clip, segments)
+    if origin != "transcript" or hq.hook_problem(hook, segments, clip):
+        if hook_type == "question" or not hq.enough_transcript(segments):
+            return hq.fallback_hook(clip, segments, hook_type), "template_fallback"
+        return _generate_short_fallback(hook_type, clip, segments)
+    if any(len(line) > 34 for line in hook.split("|")):
+        return _generate_short_fallback(hook_type, clip, segments)
+    if len(hook.split("|")) > 3:
+        return hq.fallback_hook(clip, segments, hook_type), "template_fallback"
+    return hook, origin
+
+
+def _generate_short_fallback(hook_type, clip, segments):
+    """Use another valid complete phrase when the first hook is too wide."""
+    for p in phrases(segments):
+        if p["complete"] and p["original"].rstrip().endswith((".", "!", "?")) and len(p["text"]) <= 30 and not hq.grammar_problem(p["text"]):
+            text = p["text"].upper().rstrip(" .,")
+            if hook_type == "curiosity":
+                return two_lines((text if text.endswith(("?", "!")) else text + "...") + "|HERE'S WHAT HAPPENED"), "transcript"
+            if hook_type == "wait_for_it":
+                return two_lines("WAIT FOR IT...|" + text), "transcript"
+            if hook_type == "quote":
+                return '"' + two_lines(text) + '"', "transcript"
+            return two_lines(text), "transcript"
+    return hq.fallback_hook(clip, segments, hook_type), "template_fallback"
+
+
+def _generate_hook(hook_type, clip, segments):
+    """Build a candidate hook from complete transcript phrases."""
     display = (clip.get("display") or clip.get("login") or "Streamer").upper()
-    ps = phrases(segments)
+    ps = [p for p in phrases(segments) if p["complete"] and p["original"].rstrip().endswith((".", "!", "?")) and not hq.grammar_problem(p["text"])]
     complete = [p for p in ps if p["complete"]]
     begins = [p for p in ps if p["begins"]]
     # Prefer whole sentences; allow beginnings of sentences before taking interior fragments.
@@ -245,7 +277,7 @@ def generate_hook(hook_type, clip, segments):
               and x["words"][0] in starters and len(x["text"]) <= 40]
         if qs:
             return two_lines(qs[0]["text"].rstrip(" ?!.,") + "?"), "transcript"
-        return two_lines(f"{q}|WHAT HAPPENS NEXT?"), "transcript"
+        return hq.fallback_hook(clip, segments, "question"), "template_fallback"
 
     if hook_type == "quote":
         def funny(x):
@@ -268,9 +300,8 @@ def generate_hook(hook_type, clip, segments):
                        for w in x["words"])
         extra = [x for x in ps if len(x["text"]) <= 34 and x["complete"]]
         x = _best(extra or pool(30), stake)
-        if stake(x) > 0:
-            return two_lines(f"{x['text'].upper().rstrip(' .,!?')}|{display}'S MOMENT"), "transcript"
-        return two_lines(f"{q}...|{display} CONTINUES"), "transcript"
+        xtext = x["text"].upper().rstrip(" .,")
+        return two_lines(xtext), "transcript"
 
     # curiosity / story
     def story(x):
@@ -310,11 +341,16 @@ def apply_variants(clip, segments, cfg, style):
     hook_base = re.sub(r"\bi\b", "I", hook_base)
     if hook_base:
         hook_base = hook_base[0].upper() + hook_base[1:]
-    if not title_is_weak(clip.get("title", "")):
+    enough = hq.enough_transcript(segments)
+    good_ps = [p for p in phrases(segments) if p["complete"] and p["original"].rstrip().endswith((".", "!", "?")) and not hq.grammar_problem(p["text"])] if enough else []
+    source_title_ok = not hq.title_problem(clip.get("title", ""), display)
+    fallback_title = hq.fallback_title(clip, segments, style["title_template"])
+    if source_title_ok:
         base = clean_text(clip["title"])
+    elif good_ps:
+        base = good_ps[0]["text"]
     else:
-        ps = phrases(segments)
-        base = ps[0]["text"] if ps else hook_base
+        base = fallback_title
     base = base.strip(" .")
     if len(base) > 58:
         base = _trim_tail(base[:58].rsplit(" ", 1)[0])
@@ -331,16 +367,17 @@ def apply_variants(clip, segments, cfg, style):
     if without != base:
         without = without[0].upper() + without[1:]
     tt = style["title_template"]
+    quote_fallback = False
     if tt == "streamer_prefix":
         title = base if has_name else f"{display}: {base}"
     elif tt == "streamer_suffix":
         title = base if display.lower() in without.lower() else f"{without} | {display}"
     elif tt == "streamer_question":
-        ps = phrases(segments)
-        good = [p for p in ps if p["complete"]] or [p for p in ps if p["begins"]] or ps
+        good = good_ps
+        quote_fallback = not bool(good)
         quote = (good[0]["text"] if good else base).strip(" ?!.,")
         if len(quote) > 42:
-            quote = _trim_tail(quote[:42].rsplit(" ", 1)[0])
+            quote_fallback = True
         quote = quote[0].upper() + quote[1:] if quote else quote
         title = f'What do you think {display} meant? "{quote}"'
         if display.lower() in quote.lower():
@@ -349,7 +386,17 @@ def apply_variants(clip, segments, cfg, style):
         title = f"{without} — highlight with {display}" if display.lower() not in without.lower() else f"Watch this moment: {without}"
     else:
         title = make_title(clip.get("title", ""), segments, display)
+    title_base_bad = not source_title_ok and not good_ps
+    final_base_bad = bool(hq.title_problem(base, display))
+    meta["title_origin"] = "source_or_transcript"
+    if title_base_bad or final_base_bad:
+        title = fallback_title
+        meta["title_origin"] = "template_fallback"
+    elif tt == "streamer_question" and quote_fallback:
+        title = fallback_title
+        meta["title_origin"] = "template_fallback"
     meta["title"] = _finish_title(title, display)
+    meta["mood"] = hq.mood_of(clip, segments)
 
     tag_name = re.sub(r"[^A-Za-z0-9]", "", display)
     sets = {

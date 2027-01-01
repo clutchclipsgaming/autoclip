@@ -228,6 +228,25 @@ streamer by adding an entry under `streamers:` in `config.yaml`:
 Only add streamers who allow clipping. Set `enabled: false` to pause a streamer. Set `min_share: 0` to
 remove a minimum share.
 
+**Quality checks:** Configured under `quality:` in `config.yaml`; they also apply to dry runs and
+`--legacy-style`.
+- Captions: the renderer hides any caption band already burned into the original stream, then burns one
+  styled caption track. Lacy and YourRAGE have known bottom-center bands in `source_caption_bands`
+  (normalized x, y, width, height). Other streamers' bands are detected automatically.
+- Faces: at least 70% of sampled frames must show a face, and the face box should cover at least 12% of
+  the rendered frame. If the normal crop fails, the renderer zooms into a consistent facecam region.
+  If that also fails, the clip is dropped and the next candidate is tried.
+  Faces are detected with the bundled YuNet model (`assets/face_detection_yunet_2023mar.onnx`, MIT license),
+  with OpenCV Haar cascades as a fallback. The opening of each clip must also show a face.
+- Transcription: ffmpeg extracts 16 kHz audio, and faster-whisper runs in float32 because int8 missed
+  speech in mixed game audio. The first pass uses a relaxed VAD threshold. If too little speech is
+  returned, a second pass retries normalized audio without VAD.
+- Hooks and titles: ungrammatical text, fragments and text based on fewer than 20 reliable words are
+  replaced with vetted templates for the clip's mood (`autoclip/hooks.py`).
+- Before upload: QA samples the rendered video and rejects black frames, missing, silent or short audio,
+  overlapping text, and inadequate face framing. Failed clips are not uploaded. The QA report is stored
+  in the output JSON.
+
 **Language:** English titles, captions and descriptions only (campaigns reject Japanese captions).
 
 ---
@@ -473,7 +492,7 @@ state/branding.json         record of applied branding (created by set_branding.
 
 A run: list top Twitch clips (last 7 days and 24 h) -> skip used/rejected, out-of-range duration and
 blocklisted titles -> download -> transcribe -> skip blocklisted or speechless clips -> render 1080x1920
-with face-tracked crop (or blurred-background fit), captions, hook and "@Streamer" credit -> upload to
+with face-tracked crop, one caption track, hook and "@Streamer" credit -> automated QA -> upload to
 YouTube -> check privacy -> log -> notify per upload -> end-of-run summary. State is saved after every
 upload so a crash cannot double-post.
 

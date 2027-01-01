@@ -21,8 +21,14 @@ def _times(record):
         elif t >= 3 and t < dur - 0.3:
             later.append(t)
     first = hooks[0] if hooks else min(1.0, dur / 3)
-    second = later[len(later) // 3] if later else min(max(3.0, dur / 2), dur * 0.7)
-    third = later[(2 * len(later)) // 3] if later else max(0, dur - 1)
+    def choose(target, low, high):
+        options = [t for t in later if low <= t <= high]
+        if options:
+            return min(options, key=lambda t: abs(t-target))
+        return max(0.0, min(target, dur-0.1))
+
+    second = choose(dur*.45, dur*.28, dur*.60)
+    third = choose(dur*.78, dur*.63, max(dur*.63, dur-.1))
     return [min(max(0, t), max(0, dur - 0.1)) for t in (first, second, third)]
 
 

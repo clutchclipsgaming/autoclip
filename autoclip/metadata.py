@@ -109,3 +109,33 @@ def make_metadata(clip, segments, cfg):
         kept.append(t); total += len(t) + 1
     return {"title": title, "hook": hook, "description": description, "tags": kept,
             "hashtags": hashtags, "credit": f"@{display}"}
+
+
+def vet_legacy_metadata(meta, clip, segments):
+    """Apply the same hook and title checks to the original single-style output."""
+    from . import hooks
+    meta = dict(meta)
+    display = clip["display"]
+    problem = hooks.hook_problem(meta.get("hook", ""), segments, clip)
+    if problem:
+        meta["hook"] = hooks.fallback_hook(clip, segments, "curiosity")
+        meta["hook_origin"] = "template_fallback"
+    else:
+        meta["hook_origin"] = "title_or_transcript"
+    if hooks.title_problem(clip.get("title", ""), display):
+        ps = []
+        if hooks.enough_transcript(segments):
+            from .variants import phrases
+            ps = [p for p in phrases(segments) if p["complete"] and not hooks.grammar_problem(p["text"])]
+        if ps:
+            text = ps[0]["text"]
+            title = text if display.lower() in text.lower() else f"{display}: {text}"
+            meta["title"] = title[:92].rstrip() + " #shorts"
+            meta["title_origin"] = "transcript"
+        else:
+            meta["title"] = hooks.fallback_title(clip, segments) + " #shorts"
+            meta["title_origin"] = "template_fallback"
+    else:
+        meta["title_origin"] = "source"
+    meta["mood"] = hooks.mood_of(clip, segments)
+    return meta

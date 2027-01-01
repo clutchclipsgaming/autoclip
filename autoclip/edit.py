@@ -1,5 +1,5 @@
 """Render a vertical 1080x1920 Short with burned captions, hook and credit."""
-import json, os, subprocess, tempfile
+import json, os, shutil, subprocess, tempfile
 from .common import FONT_DIR, log
 
 
@@ -14,15 +14,8 @@ def duration_of(path):
 
 
 def transcribe(path, model_name, threads=None):
-    from faster_whisper import WhisperModel
-    threads = threads or (os.cpu_count() or 4)
-    model = WhisperModel(model_name, device="cpu", compute_type="int8", cpu_threads=threads)
-    segs, _ = model.transcribe(path, word_timestamps=True, vad_filter=True, beam_size=5, language="en")
-    out = []
-    for s in segs:
-        out.append({"start": s.start, "end": s.end, "text": s.text.strip(),
-                    "words": [{"start": w.start, "end": w.end, "word": w.word.strip(), "p": round(w.probability, 3)} for w in (s.words or [])]})
-    return out
+    from .transcription import transcribe as run_transcription
+    return run_transcription(path, model_name, threads)
 
 
 def _tracks(path, samples=16):
@@ -189,6 +182,29 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return header + "\n".join(ev) + "\n"
 
 
+def single_caption_words(words):
+    """Return one chronological caption sequence without duplicate or overlapping words."""
+    out = []
+    for original in sorted(words, key=lambda w: (w["start"], w["end"])):
+        w = dict(original)
+        if not str(w.get("word", "")).strip():
+            continue
+        if out:
+            prev = out[-1]
+            if (w["word"].strip().lower() == prev["word"].strip().lower()
+                    and abs(w["start"]-prev["start"]) < .03):
+                continue
+            if w["start"] <= prev["start"] + .005:
+                # Keep timeline strictly increasing so two caption events cannot overlap.
+                w["start"] = round(prev["start"] + .02, 3)
+            if prev["end"] > w["start"]:
+                prev["end"] = w["start"]
+        if w["end"] < w["start"]:
+            w["end"] = w["start"]
+        out.append(w)
+    return out
+
+
 def render(src, out, segments, hook, credit, rcfg, max_len=58.0, style=None, start=0.0):
     tmp = tempfile.mkdtemp(prefix="autoclip_")
     start = max(0.0, float(start or 0.0))
@@ -211,17 +227,76 @@ def render(src, out, segments, hook, credit, rcfg, max_len=58.0, style=None, sta
     vs = [s for s in info["streams"] if s.get("codec_type") == "video"][0]
     W, H = vs["width"], vs["height"]
 
+    quality = rcfg.get("quality") or {}
+    hide_captions = quality.get("enabled", False) and quality.get("hide_source_captions", True)
+    source_intervals, source_summary = [], {}
+    if hide_captions:
+        from .source_captions import detect_source_captions
+        source_intervals, source_summary = detect_source_captions(
+            seg, configured=rcfg.get("source_caption_bands") if W > H else None)
+        words = single_caption_words(words)
+
+    face_plan = None
+    if quality.get("enabled", False) and quality.get("face_gate", True):
+        from .faces import analyse, plan_face, FaceQualityError
+        count = int(quality.get("face_samples", 12))
+
+        def choose(analysis):
+            # Exclude bottom caption bands from the crop when the face remains fully visible.
+            bottom = [iv["box"][1] for iv in source_intervals if iv["box"][1] >= H*.75]
+            if bottom and W > H:
+                limit = min(bottom)//2*2
+                limited = dict(analysis, height=limit)
+                try:
+                    fp = plan_face(limited, dur, quality)
+                    fp["excluded_bottom_captions"] = True
+                    return fp
+                except FaceQualityError:
+                    pass
+            return plan_face(analysis, dur, quality)
+
+        analysis = analyse(seg, count=count, opening=True)
+        try:
+            face_plan = choose(analysis)
+        except FaceQualityError:
+            # Retry with a larger detection input before rejecting the clip.
+            ratio = (sum(1 for f in analysis["frames"] if f["faces"]) / len(analysis["frames"])
+                     if analysis["frames"] else 0)
+            if ratio < float(quality.get("min_face_presence", .7)) - .2:
+                shutil.rmtree(tmp, ignore_errors=True)
+                raise
+            try:
+                analysis = analyse(seg, count=count, detailed=True, opening=True)
+                face_plan = choose(analysis)
+            except FaceQualityError:
+                shutil.rmtree(tmp, ignore_errors=True)
+                raise
+
     layout = rcfg.get("layout", "auto")
     plan = {"mode": "fit", "segments": [], "stats": {}}
-    if layout in ("auto", "crop") and W > H:
+    if face_plan is not None:
+        layout = "crop"
+    elif layout in ("auto", "crop") and W > H:
         plan = plan_crops(seg, float(rcfg.get("crop_segment_seconds", 3.0)))
         if layout == "crop" and plan["mode"] != "crop":
             plan = {"mode": "crop", "segments": [[0, dur, 0.5]], "stats": plan["stats"]}
-    layout = plan["mode"] if layout == "auto" else (plan["mode"] if layout == "crop" else "fit")
-    if W <= H:
-        layout = "fit"
+    if face_plan is None:
+        layout = plan["mode"] if layout == "auto" else (plan["mode"] if layout == "crop" else "fit")
+        if W <= H:
+            layout = "fit"
 
-    if layout == "crop":
+    if face_plan is not None:
+        from .faces import crop_filter
+        vf = crop_filter(face_plan)
+        cap_y, hook_y = 1510, 300
+        fc = False
+        plan = {"mode": "crop",
+                "segments": [[s["start"], s["end"], round((s["x"]+face_plan["w"]/2)/W, 4)]
+                             for s in face_plan["segments"]],
+                "stats": dict(face_plan["after"], before=face_plan["before"],
+                              zoomed=face_plan["zoomed"], crop_size=[face_plan["w"], face_plan["h"]],
+                              crops=face_plan["segments"])}
+    elif layout == "crop":
         cw = int(H * 9 / 16) // 2 * 2
         def xpos(cx):
             return max(0, min(W - cw, int(cx * W - cw / 2)))
@@ -243,18 +318,29 @@ def render(src, out, segments, hook, credit, rcfg, max_len=58.0, style=None, sta
         fc = True
 
     ass = os.path.join(tmp, "subs.ass")
+    if style:
+        from .styled_ass import build_styled_ass
+        ass_text = build_styled_ass(words, dur, hook, credit, float(rcfg.get("hook_seconds", 2.2)),
+                                    cap_y, hook_y, style)
+    else:
+        ass_text = build_ass(words, dur, hook, credit, float(rcfg.get("hook_seconds", 2.2)), cap_y, hook_y,
+                             int(rcfg.get("max_caption_words", 3)))
+    if face_plan is not None and style and style.get("hook_style") == "mid_frame_pop":
+        # Keep the pop animation, but don't cover the enlarged face.
+        ass_text = ass_text.replace(r"\an5\pos(540,930)", r"\an8\pos(540,300)")
     with open(ass, "w", encoding="utf-8") as f:
-        if style:
-            from .styled_ass import build_styled_ass
-            f.write(build_styled_ass(words, dur, hook, credit, float(rcfg.get("hook_seconds", 2.2)),
-                                     cap_y, hook_y, style))
-        else:
-            f.write(build_ass(words, dur, hook, credit, float(rcfg.get("hook_seconds", 2.2)), cap_y, hook_y,
-                              int(rcfg.get("max_caption_words", 3))))
+        f.write(ass_text)
     ass_f = ass.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
     chain = vf + f",ass='{ass_f}':fontsdir='{FONT_DIR}',format=yuv420p"
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", seg]
-    cmd += ["-filter_complex", chain] if fc else ["-vf", chain]
+    excluded = bool(face_plan and face_plan.get("excluded_bottom_captions"))
+    if source_intervals and not excluded:
+        from .source_captions import blur_filter
+        parts, last = blur_filter(source_intervals, W, H)
+        chain = "[0:v]null[sc0];" + ";".join(parts) + f";[{last}]" + chain
+        cmd += ["-filter_complex", chain]
+    else:
+        cmd += ["-filter_complex", chain] if fc else ["-vf", chain]
     cmd += ["-c:v", "libx264", "-preset", rcfg.get("preset", "veryfast"), "-crf", str(rcfg.get("crf", 21)),
             "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-movflags", "+faststart", out]
     subprocess.check_call(cmd)
@@ -263,5 +349,15 @@ def render(src, out, segments, hook, credit, rcfg, max_len=58.0, style=None, sta
     if style:
         res["style"] = dict(style)
         res["start"] = start
-    log("rendered", json.dumps(res))
+    if quality.get("enabled", False):
+        from .qa import text_events
+        res["text_events"] = text_events(ass_text)
+        res["source_captions"] = dict(source_summary, intervals=source_intervals, hidden=bool(source_intervals))
+        # The source-caption bands above are masked before our single caption track is burned in.
+        res["source_caption_regions"] = []
+        res["caption_tracks"] = 1 if words else 0
+        shutil.rmtree(tmp, ignore_errors=True)
+        log("rendered", json.dumps({k: v for k, v in res.items() if k != "text_events"}))
+    else:
+        log("rendered", json.dumps(res))
     return res

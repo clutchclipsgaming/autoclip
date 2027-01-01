@@ -17,6 +17,8 @@ from .notify import notify
 from .campaigns import campaign_hint, campaign_label
 from .uploadlog import append_upload_record
 from .dedupe import find_duplicate
+from .faces import FaceQualityError
+from .qa import check_video
 
 
 def parse_args():
@@ -129,6 +131,25 @@ def main():
             log(f"skip {label}: {e}")
             failures.append(f"download failed: {label}")
             continue
+        quality = dict(cfg.get("quality") or {})
+        quality.setdefault("enabled", True)
+        if quality["enabled"] and quality.get("face_gate", True) and quality.get("precheck", True):
+            try:
+                from .faces import analyse
+                pre = analyse(src, count=6)
+                visible = sum(1 for f in pre["frames"] if f["faces"])
+                # Only reject clearly face-poor sources here; rendering performs the full check.
+                if not pre["frames"] or visible <= 2:
+                    raise FaceQualityError(f"face detected in {visible}/{len(pre['frames'])} precheck frames")
+            except FaceQualityError as e:
+                log(f"skip {label}: {e}; trying next candidate")
+                if not a.dry_run:
+                    state["used"][slug] = {"status": "skipped", "reason": "face quality", "at": now.isoformat(timespec="seconds")}
+                    state_changed = True
+                continue
+            except Exception as e:
+                log(f"face precheck unavailable for {label}: {e}")
+
         tt = time.time()
         try:
             segments = transcribe(src, model_name)
@@ -190,25 +211,61 @@ def main():
                 meta = make_metadata(clip, segments, cfg)
         else:
             meta = make_metadata(clip, segments, cfg)
+        if quality["enabled"] and not style:
+            from .metadata import vet_legacy_metadata
+            meta = vet_legacy_metadata(meta, clip, segments)
+        rcfg = dict(cfg["render"], quality=quality)
+        streamer_cfg = next((s for s in cfg.get("streamers", []) if s.get("login") == clip.get("login")), {})
+        if streamer_cfg.get("source_caption_bands"):
+            rcfg["source_caption_bands"] = streamer_cfg["source_caption_bands"]
         produced += 1
         base = os.path.join(out_dir, f"{produced:02d}_{clip['login']}_{slug[:40]}")
         try:
             if style:
-                info = render(src, base + ".mp4", render_segments, meta["hook"], meta["credit"], cfg["render"],
+                info = render(src, base + ".mp4", render_segments, meta["hook"], meta["credit"], rcfg,
                               max_len=render_end - render_start, style=style, start=render_start)
             else:
-                info = render(src, base + ".mp4", segments, meta["hook"], meta["credit"], cfg["render"],
+                info = render(src, base + ".mp4", segments, meta["hook"], meta["credit"], rcfg,
                               max_len=float(cfg["source"].get("max_duration", 58)))
+        except FaceQualityError as e:
+            log(f"skip {label}: {e}; trying next candidate")
+            produced -= 1
+            if os.path.exists(base + ".mp4"):
+                os.remove(base + ".mp4")
+            if not a.dry_run:
+                state["used"][slug] = {"status": "skipped", "reason": "face quality", "at": now.isoformat(timespec="seconds")}
+                state_changed = True
+            continue
         except Exception as e:
             failures.append(f"render failed: {label}")
             log(f"render failed {label}: {e}")
             traceback.print_exc()
             produced -= 1
             continue
+
+        qa_report = None
+        if quality["enabled"]:
+            try:
+                qa_report = check_video(base + ".mp4", info, quality)
+            except Exception as e:
+                qa_report = {"passed": False, "reasons": [f"QA could not complete: {e}"]}
+            if not qa_report.get("passed"):
+                reason = "; ".join(qa_report.get("reasons") or ["unknown QA failure"])
+                log(f"skip {label}: pre-upload QA rejected clip: {reason}; trying next candidate")
+                produced -= 1
+                if os.path.exists(base + ".mp4"):
+                    os.remove(base + ".mp4")
+                if not a.dry_run:
+                    state["used"][slug] = {"status": "skipped", "reason": "pre-upload QA", "at": now.isoformat(timespec="seconds")}
+                    state_changed = True
+                continue
+            log(f"QA passed {label}")
         info["whisper_model"] = model_name
         info["transcribe_seconds"] = round(t_transcribe, 1)
         info["clip_total_seconds"] = round(time.time() - tc, 1)
         record = {"source": clip, "metadata": meta, "render": info, "transcript": text, "file": base + ".mp4"}
+        if qa_report is not None:
+            record["qa"] = qa_report
         if style:
             record["style"] = dict(style)
             meta["style"] = dict(style)

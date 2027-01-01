@@ -16,11 +16,14 @@ or AI involvement. Everything used is free.
    (15-58 s preferred), and clips whose title contains a blocklisted word (`assets/blocklist.txt`:
    slurs, sexual terms, gambling words). Clips with descriptive titles are preferred over clips titled
    "a", "lmao", "wwwww", etc.
-3. Downloads each candidate, transcribes it with faster-whisper (small.en, int8, CPU), and skips it if the
+3. Downloads each candidate, transcribes it with faster-whisper (small.en, float32, CPU), and skips it if the
    transcript hits the blocklist or has almost no speech.
    It also skips a clip if its transcript substantially matches a previously posted clip of the same streamer.
-4. Renders the Short: OpenCV finds faces in sampled frames and the 9:16 crop follows the main face in
-   ~3 s segments; if faces are rarely found it uses the full frame over a blurred background.
+4. Renders the Short with one caption track, hiding captions already burned into the source. A face must
+   appear in at least 70% of sampled frames and occupy about 12% of the cropped frame; otherwise the
+   renderer zooms into the facecam or drops the clip and tries the next candidate. Before uploading,
+   automated QA rejects black frames, missing or silent audio, overlapping text and insufficient faces.
+   Results are saved in each output JSON record. See RUNBOOK.md for the quality settings.
 5. Uploads to YouTube (public, not made for kids, category Gaming), optionally publishes the same file as
    an Instagram Reel, marks the clip used, appends to `state/log.md`.
 6. Sends one ntfy.sh notification per upload (title, video link, privacy warning if YouTube kept it

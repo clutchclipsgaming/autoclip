@@ -10,10 +10,16 @@ streamers:
     tags: ["lacy", "lacy clips"]
     weight: 0.70
     min_share: 0.55
+    # Normalized [x, y, width, height] of the captions burned into this streamer's broadcast.
+    source_caption_bands:
+      - [0.08, 0.895, 0.84, 0.080]
   - login: yourragegaming
     display: "YourRAGE"
     tags: ["yourrage", "yourrage clips"]
     weight: 0.30
+    # Normalized [x, y, width, height] of the captions burned into this streamer's broadcast.
+    source_caption_bands:
+      - [0.08, 0.895, 0.84, 0.080]
 
 source:
   ranges: ["7d", "24hr"]      # tried in order, results merged
@@ -22,7 +28,7 @@ source:
   max_duration: 58
   hard_min_duration: 10       # outside the preferred window but still usable: lower priority
   hard_max_duration: 60
-  max_candidates_to_check: 15 # downloads+transcripts attempted per run before giving up
+  max_candidates_to_check: 30 # downloads+transcripts attempted per run before giving up
   download_format: "best[height<=1080]/best"
 
 uploads:
@@ -33,7 +39,7 @@ uploads:
   made_for_kids: false
 
 render:
-  whisper_model: "small.en"
+  whisper_model: "small.en"   # full-precision transcription; WHISPER_COMPUTE_TYPE can override float32
   layout: "auto"              # auto | crop | fit
   hook_seconds: 2.2
   crf: 21
@@ -59,3 +65,15 @@ styles:
   min_age_hours: 3            # ignore very new uploads when learning
   age_floor_hours: 12         # views / max(age, this) * 24 = normalised views per day
   contact_sheets: true        # dry runs only
+
+# Framing and automated checks before upload. Failed clips are dropped in favour of the next candidate.
+quality:
+  enabled: true
+  hide_source_captions: true
+  face_gate: true
+  precheck: true
+  face_samples: 12
+  min_face_presence: 0.70     # fraction of sampled frames containing a face
+  min_face_area: 0.12         # face box area / rendered frame area
+  max_zoom: 5.0
+  qa_frames: 12
