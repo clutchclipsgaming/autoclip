@@ -1,0 +1,11 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clutch Clips feedback</title>
+<style>body{font-family:system-ui,sans-serif;max-width:480px;margin:60px auto;padding:0 20px;text-align:center}h1{font-size:26px}</style></head>
+<body><h1 id="m">Sending your feedback…</h1><p id="s"></p>
+<script>
+var W="https://script.google.com/macros/s/AKfycbxKbmHilFuyNuG4juhhJyiieD486gtlv8OVgeK3mTXBXUE4ltnQgKwop-op99sEACkgjw/exec";var q=new URLSearchParams(location.search);var fb=q.get('fb'),t=q.get('t');
+var ok=['good','bad','stuck'].indexOf(fb)>=0&&t&&/^[A-Za-z0-9_-]+$/.test(t);
+if(!ok){document.getElementById('m').textContent='Link not valid. Use the button in your latest email.';}
+else{fetch(W+'?fb='+encodeURIComponent(fb)+'&t='+encodeURIComponent(t),{mode:'no-cors',credentials:'omit'}).then(function(){
+document.getElementById('m').textContent='Got it \u2705';document.getElementById('s').textContent='The autopilot will adjust on its next run. You can close this page.';}).catch(function(){
+document.getElementById('m').textContent='Could not send. Please tap the button again in a minute.';});}
+</script></body></html>
