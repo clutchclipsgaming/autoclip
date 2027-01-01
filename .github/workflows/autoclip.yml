@@ -75,21 +75,6 @@ jobs:
             python -m autoclip.run --out out/run
           fi
 
-      - name: Notify failure
-        if: failure()
-        env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-        run: python -m autoclip.notify "Clutch Clips autopilot" "GitHub run failed. See ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
-
-      - name: Upload rendered clips as artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: autoclip-${{ github.run_number }}
-          path: out/run/
-          retention-days: 3
-          if-no-files-found: ignore
-
       - name: Commit state back
         if: ${{ always() && github.event.inputs.dry_run != 'true' }}
         run: |
@@ -105,6 +90,21 @@ jobs:
             git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && break
             sleep 5
           done
+
+      - name: Notify failure
+        if: failure()
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python -m autoclip.notify "Clutch Clips autopilot" "GitHub run failed. See ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
+
+      - name: Upload rendered clips as artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoclip-${{ github.run_number }}
+          path: out/run/
+          retention-days: 3
+          if-no-files-found: ignore
 
   # Manual only: Actions tab > autoclip > Run workflow > task = branding.
   # Applies branding/branding.yaml + branding/banner.png. Safe to run repeatedly (idempotent).

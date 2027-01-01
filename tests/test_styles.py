@@ -341,6 +341,16 @@ class PipelineTests(Base):
             for k in OPTIONS:
                 self.assertIn(k, r["style"])
             self.assertIn("shorts", r["tags"])
+            self.assertEqual(r["url"], "https://youtube.com/shorts/" + r["video_id"])
+            self.assertTrue(r["uploaded_at"].endswith("+00:00"))
+            self.assertIn(r["streamer"], ("lacy", "yourragegaming"))
+            from autoclip.campaigns import campaign_for
+            c = campaign_for(r["streamer"])
+            if c:
+                self.assertEqual(r["campaign"]["name"], c["name"])
+                self.assertEqual(r["campaign"]["url"], c["url"])
+            else:
+                self.assertIsNone(r["campaign"])
             self.assertIn("#shorts", r["title"])
             combos.add(r["style"]["combo"])
         self.assertEqual(len(combos), 3)

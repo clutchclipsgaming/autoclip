@@ -186,7 +186,7 @@ function sendActionEmail(title, link, steps) {
 
 /** Stop all scheduled reports. Does not delete history. */
 function stopReporting() {
-  var handlers = {dailyReport:true, milestoneCheck:true, weeklySummary:true};
+  var handlers = {dailyReport:true, milestoneCheck:true, weeklySummary:true, submitAlerts:true};
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (handlers[t.getHandlerFunction()]) ScriptApp.deleteTrigger(t);
   });
@@ -1107,6 +1107,18 @@ function runDaily_() {
     errors.push('Content Rewards email: ' + err_(e));
   }
   try { actions = getActions_(); } catch (e) { errors.push('Action items: ' + err_(e)); }
+  try {
+    submitGroups_(submitPending_()).forEach(function (group) {
+      actions.unshift({
+        title:'Submit ' + group.clips.length + (group.clips.length === 1 ? ' clip' : ' clips') +
+          ' to ' + group.name + ' before ' +
+          Utilities.formatDate(new Date(Math.min.apply(null,group.clips.map(function (c) { return c.deadline; }))),CC.TZ,'HH:mm:ss') + ' JST',
+        link:group.helper,
+        steps:SUBMIT.STEPS,
+        videoLinks:group.videos
+      });
+    });
+  } catch (e) { Logger.log('Submit reminders unavailable: ' + err_(e)); }
 
   var previous = reportSnapshot_();
   var history = reportHistory_();
@@ -1130,7 +1142,13 @@ function runDaily_() {
       '</div>', 'Action required: Yes — ' + actions[0].title +
       (actions.length > 1 ? ' (+' + (actions.length-1) + ' more)' : ''));
     actions.forEach(function (a,i) {
-      if (i === 0) {
+      if (a.videoLinks) {
+        doc.raw(a.videoLinks.map(function (v) {
+          return '<div style="font-size:18px;line-height:1.5;overflow-wrap:anywhere;">' + esc_(v) + '</div>';
+        }).join(''), a.videoLinks.join('\n'));
+        doc.button(a.link,'Copy link & open campaign');
+        doc.ol(a.steps);
+      } else if (i === 0) {
         doc.button(a.link,'Open and complete');
         doc.ol(a.steps);
       } else {
@@ -1473,5 +1491,165 @@ function sendErrorSummary_(errors) {
     p.setProperty('LAST_ERROR_DAY',today);
   } catch(e) {
     Logger.log('Could not send error summary: ' + err_(e));
+  }
+}
+
+
+/* ---------- Content Rewards submission alerts (manual submission only) ---------- */
+
+var SUBMIT = {
+  FEED: 'https://raw.githubusercontent.com/clutchclipsgaming/autoclip/main/state/uploads.jsonl',
+  HELPER: 'https://clutchclipsgaming.github.io/autoclip/submit.html',
+  WINDOW: 30 * 60 * 1000,
+  STEPS: [
+    'Tap the big button to copy the video link and open the campaign.',
+    'Tap Submit clip, then long-press the link box and tap Paste.',
+    'Tick the requirements checkbox and tap Submit clip.'
+  ]
+};
+
+function submitPending_() {
+  var now = Date.now();
+  var res = UrlFetchApp.fetch(SUBMIT.FEED + '?t=' + now, {
+    muteHttpExceptions:true,
+    headers:{'Cache-Control':'no-cache'}
+  });
+  if (res.getResponseCode() !== 200) throw new Error('Upload log returned HTTP ' + res.getResponseCode());
+  var out = [], seen = {};
+  res.getContentText().split(/\r?\n/).forEach(function (line) {
+    if (!line.trim()) return;
+    var r;
+    try { r = JSON.parse(line); } catch (e) { return; }
+    if (!r || !r.campaign || typeof r.campaign !== 'object') return;
+    var id = String(r.video_id || '');
+    var c = r.campaign;
+    var url = String(c.url || '');
+    if (!/^[A-Za-z0-9_-]+$/.test(id) || seen[id]) return;
+    if (!/^https:\/\/contentrewards\.com\/[^\s<>"']+$/.test(url)) return;
+    if (r.submitted_to_campaign || (CC.KNOWN[id] && (CC.KNOWN[id].submitted || CC.KNOWN[id].ineligible))) return;
+    if (r.privacy !== 'public' && r.privacy !== 'unknown') return;
+    var at = Date.parse(r.uploaded_at || '');
+    if (!isFinite(at) || now < at || now - at >= SUBMIT.WINDOW) return;
+    if (c.ends && Utilities.formatDate(new Date(now), 'UTC', 'yyyy-MM-dd') > c.ends) return;
+    seen[id] = true;
+    out.push({id:id, url:'https://youtube.com/shorts/' + id, title:String(r.title || 'New clip'),
+              campaign:String(c.name || 'Content Rewards'), campaignUrl:url,
+              at:at, deadline:at + SUBMIT.WINDOW, run:String(r.run_id || '')});
+  });
+  return out;
+}
+
+function submitGroups_(clips) {
+  var groups = [], byUrl = {};
+  clips.forEach(function (c) {
+    var g = byUrl[c.campaignUrl];
+    if (!g) {
+      g = byUrl[c.campaignUrl] = {name:c.campaign, url:c.campaignUrl, clips:[]};
+      groups.push(g);
+    }
+    g.clips.push(c);
+  });
+  groups.forEach(function (g) {
+    g.videos = g.clips.map(function (c) { return c.url; });
+    g.helper = SUBMIT.HELPER + '?' + g.videos.map(function (v) {
+      return 'v=' + encodeURIComponent(v);
+    }).join('&') + '&c=' + encodeURIComponent(g.url);
+  });
+  return groups;
+}
+
+function submitDocument_(clips, doc) {
+  doc = doc || makeDoc_();
+  clips = clips.slice().sort(function (a,b) { return a.deadline - b.deadline; });
+  submitGroups_(clips).forEach(function (g) {
+    var plainLinks = g.videos.join('\n');
+    var htmlLinks = g.videos.map(function (v) {
+      return '<div style="font-size:18px;line-height:1.5;overflow-wrap:anywhere;">' + esc_(v) + '</div>';
+    }).join('');
+    var label = g.videos.length > 1 ? 'Copy links &amp; open campaign' : 'Copy link &amp; open campaign';
+    var textLabel = g.videos.length > 1 ? 'Copy links & open campaign' : 'Copy link & open campaign';
+    var deadlines = g.clips.map(function (c) {
+      var t = Utilities.formatDate(new Date(c.deadline), CC.TZ, 'HH:mm:ss') + ' JST';
+      return g.clips.length > 1 ? c.url.split('/').pop() + ': submit before ' + t : 'Submit before ' + t;
+    });
+    doc.raw(htmlLinks + '<div style="margin:8px 0 0;font-weight:bold;">' + esc_(g.name) + '</div>' + '<p style="margin:16px 0;"><a href="' + esc_(g.helper) +
+      '" style="display:block;background:#1558d6;color:#ffffff;padding:18px 16px;border-radius:10px;' +
+      'text-align:center;text-decoration:none;font-size:22px;font-weight:bold;">' + label + '</a></p>' +
+      '<p style="font-size:16px;">' + deadlines.map(esc_).join('<br>') +
+      '' + '</p>',
+      plainLinks + '\n' + g.name + '\n\n' + textLabel + ': ' + g.helper + '\n' + deadlines.join('\n') + '\n');
+  });
+  doc.ol(SUBMIT.STEPS);
+  return doc;
+}
+
+function submitAlertState_() {
+  var raw = props_().getProperty('SUBMIT_ALERTED');
+  return raw ? JSON.parse(raw) : {videos:{}, runs:{}};
+}
+
+/** Every 5 minutes. One email for all newly published qualifying clips. */
+function submitAlerts() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) {
+    Logger.log('Another run is in progress; the next submit alert check will retry.');
+    return false;
+  }
+  try {
+    var now = Date.now();
+    var state = submitAlertState_();
+    // Only clips less than 30 minutes old can trigger an alert; prune older tracking data.
+    ['videos','runs'].forEach(function (kind) {
+      Object.keys(state[kind]).forEach(function (k) {
+        if (now - state[kind][k] > 2 * CC.DAY) delete state[kind][k];
+      });
+    });
+    var clips = submitPending_().filter(function (c) {
+      return !state.videos[c.id] && !(c.run && state.runs[c.run]);
+    });
+    if (!clips.length) return false;
+    clips.sort(function (a,b) { return a.deadline - b.deadline; });
+    var doc = submitDocument_(clips);
+    var subject = '⏱ Submit now: ' + clips.length + (clips.length === 1 ? ' clip' : ' clips') +
+      ' before ' + Utilities.formatDate(new Date(clips[0].deadline), CC.TZ, 'HH:mm') + ' JST';
+    var text = doc.text.join('\n');
+    var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '</head><body style="max-width:640px;margin:0 auto;padding:16px;font-family:Arial,Helvetica,sans-serif;color:#111827;">' +
+      doc.html.join('') + '</body></html>';
+    var to = CC.FALLBACK_EMAIL;
+    try {
+      GmailApp.sendEmail(to, subject, text, {htmlBody:html, name:'Clutch Clips Gaming'});
+    } catch (e) {
+      if (!permissionError_(e)) throw e;
+      sendRestMail_(to, subject, text, html);
+    }
+    clips.forEach(function (c) {
+      state.videos[c.id] = now;
+      if (c.run) state.runs[c.run] = now;
+    });
+    props_().setProperty('SUBMIT_ALERTED', JSON.stringify(state));
+    return true;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Run once in the editor. Safe to rerun; leaves daily and milestone triggers unchanged. */
+function installSubmitTrigger() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var found = false;
+    ScriptApp.getProjectTriggers().forEach(function (t) {
+      if (t.getHandlerFunction() === 'submitAlerts') {
+        if (found) ScriptApp.deleteTrigger(t);
+        else found = true;
+      }
+    });
+    if (!found) ScriptApp.newTrigger('submitAlerts').timeBased().everyMinutes(5).create();
+    Logger.log('Submit alerts run every 5 minutes.');
+    return true;
+  } finally {
+    lock.releaseLock();
   }
 }

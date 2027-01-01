@@ -7,14 +7,14 @@ Usage:
   python -m autoclip.run --dry-run --limit 1
   python -m autoclip.run --uploads 2
 """
-import argparse, json, os, random, shutil, sys, time, traceback
+import argparse, datetime, json, os, random, shutil, sys, time, traceback
 
 from .common import (ROOT, Blocklist, append_log, load_config, load_state, log, save_state, utcnow)
 from .source import download_clip, gather_candidates
 from .edit import render, transcribe
 from .metadata import make_metadata, transcript_text
 from .notify import notify
-from .campaigns import campaign_hint, campaign_label
+from .campaigns import campaign_hint, campaign_label, campaign_for, ensure_campaign_caption
 from .uploadlog import append_upload_record
 from .dedupe import find_duplicate
 from .faces import FaceQualityError
@@ -214,6 +214,7 @@ def main():
         if quality["enabled"] and not style:
             from .metadata import vet_legacy_metadata
             meta = vet_legacy_metadata(meta, clip, segments)
+        meta = ensure_campaign_caption(clip["login"], meta)
         rcfg = dict(cfg["render"], quality=quality)
         streamer_cfg = next((s for s in cfg.get("streamers", []) if s.get("login") == clip.get("login")), {})
         if streamer_cfg.get("source_caption_bands"):
@@ -289,6 +290,7 @@ def main():
                 produced -= 1
                 continue
             record["youtube_id"], record["youtube_url"] = vid, url
+            uploaded_at = utcnow().isoformat(timespec="seconds")
             privacy = youtube.video_privacy(yt, vid)
             record["privacy"] = privacy
             if privacy not in ("public", "unknown"):
@@ -319,6 +321,15 @@ def main():
             if style:
                 upload_rec.update({"style": dict(style), "hook": meta["hook"], "tags": list(meta["tags"]),
                                    "hashtags": list(meta.get("hashtags", [])), "duration": info.get("duration")})
+            matched = campaign_for(clip['login'], datetime.datetime.fromisoformat(uploaded_at).date())
+            upload_rec.update({
+                'video_id': vid,
+                'url': f'https://youtube.com/shorts/{vid}',
+                'uploaded_at': uploaded_at,
+                'campaign': ({'name': matched['name'], 'url': matched['url'], 'ends': matched['ends']}
+                             if matched else None),
+                'run_id': os.environ.get('GITHUB_RUN_ID') or now.isoformat(timespec='seconds'),
+            })
             save_state(state)
             append_upload_record(upload_rec)
             # one phone notification per upload, with the link and the campaign it may qualify for

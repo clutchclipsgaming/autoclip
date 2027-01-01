@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Copy link &amp; open campaign</title>
+<style>
+body{font-family:Arial,sans-serif;max-width:520px;margin:32px auto;padding:16px;color:#111827;text-align:center}
+button{display:block;width:100%;padding:24px 16px;margin:28px 0;border:0;border-radius:12px;background:#1558d6;color:#fff;font-size:23px;font-weight:bold;cursor:pointer}
+button:disabled{background:#9ca3af}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;background:#f3f4f6;padding:16px;border-radius:8px;user-select:all;-webkit-user-select:all}
+a{color:#1558d6}
+</style>
+</head>
+<body>
+<h1 id="heading">Copy link &amp; open campaign</h1>
+<pre id="links"></pre>
+<button id="go" type="button" disabled>Copy link &amp; open campaign</button>
+<p id="status" role="status"></p>
+<p><a id="direct" hidden>Open campaign</a></p>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var videos = q.getAll('v');
+  var c = q.get('c') || '';
+  var button = document.getElementById('go');
+  var status = document.getElementById('status');
+  var valid = videos.length > 0 && c.startsWith('https://contentrewards.com/');
+  try {
+    var target = new URL(c);
+    valid = valid && target.origin === 'https://contentrewards.com' && !target.username && !target.password;
+  } catch (e) { valid = false; }
+  videos.forEach(function (v) {
+    if (!v.startsWith('https://youtube.com/') || !/^https:\/\/youtube\.com\/shorts\/[A-Za-z0-9_-]+$/.test(v)) valid = false;
+  });
+  if (!valid) {
+    document.getElementById('heading').textContent = 'Invalid submission link';
+    status.textContent = 'Open the button in your latest submission email again.';
+    return;
+  }
+  var text = videos.join('\n');
+  document.getElementById('links').textContent = text;
+  button.disabled = false;
+  if (videos.length > 1) button.textContent = 'Copy links & open campaign';
+
+  function opened() { location.assign(c); }
+  function fallback() {
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.focus();
+    area.select();
+    area.setSelectionRange(0, text.length);
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(area);
+    if (ok) { opened(); return; }
+    status.textContent = 'Could not copy automatically. Long-press the link above to copy it, then open the campaign.';
+    var direct = document.getElementById('direct');
+    direct.href = c;
+    direct.hidden = false;
+  }
+  button.addEventListener('click', function () {
+    status.textContent = 'Copying…';
+    if (!navigator.clipboard || !navigator.clipboard.writeText) { fallback(); return; }
+    try {
+      navigator.clipboard.writeText(text).then(opened, fallback);
+    } catch (e) { fallback(); }
+  });
+})();
+</script>
+</body>
+</html>

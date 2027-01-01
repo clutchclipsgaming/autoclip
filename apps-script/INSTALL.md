@@ -111,3 +111,7 @@ genuinely urgent one-offs. Scheduled triggers never call it.
   automatically and still reports the earlier 10 million milestone. Fan funding remains at
   500 subscribers and 3 million Shorts views.
 - Do not delete the saved Script Properties unless you want to reset the report history.
+
+## Submission alerts
+
+For an already working installation, replace Code.gs with the full local Code.gs, save, select **installSubmitTrigger**, and click **Run** once. Do not rerun setup. This adds a 5-minute trigger without changing the existing daily and milestone triggers.

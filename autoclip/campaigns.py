@@ -10,7 +10,7 @@ and usable on its own:
 Eligibility is only a hint. Content Rewards submissions are manual (there is no public API), and the
 full rules for each campaign are in RUNBOOK.md section "Campaign rules".
 """
-import argparse, datetime
+import argparse, datetime, re
 
 CAMPAIGNS = {
     "lacy": {
@@ -51,6 +51,31 @@ def campaign_for(login, today=None):
     if c.get("ends") and _today(today) > datetime.date.fromisoformat(c["ends"]):
         return None
     return c
+
+
+CAPTION_NAMES = {'lacy': 'Lacy', 'yourragegaming': 'YourRAGE'}
+
+
+def ensure_campaign_caption(login, meta, today=None):
+    """Guarantee the visible description contains the required name and hashtag."""
+    c = campaign_for(login, today)
+    name = CAPTION_NAMES.get((login or '').lower())
+    if not c or not name:
+        return meta
+    desc = meta.get('description', '')
+    missing = []
+    if not re.search(r'(?<![\w#])' + re.escape(name) + r'(?!\w)', desc):
+        missing.append(name + ' clip.')
+    tag = '#' + name
+    if not re.search(re.escape(tag) + r'(?!\w)', desc):
+        missing.append(tag)
+    if missing:
+        meta['description'] = desc.rstrip() + '\n\n' + ' '.join(missing) + '\n'
+    if tag not in meta.get('hashtags', []):
+        meta['hashtags'] = list(meta.get('hashtags', [])) + [tag]
+    if name not in meta.get('tags', []):
+        meta['tags'] = [name] + list(meta.get('tags', []))
+    return meta
 
 
 def campaign_label(login, today=None):

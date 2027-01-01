@@ -315,6 +315,28 @@ with its rules and link, and add streamer-based ones to `autoclip/campaigns.py` 
 
 ---
 
+### Automatic submission reminder emails
+The autopilot saves each upload to `state/uploads.jsonl` with `video_id`, `url`, `uploaded_at` (UTC),
+`streamer`, `run_id` and `campaign` (name, URL and end date, or `null` if no campaign is active).
+It guarantees the required Lacy and YourRAGE hashtags and names in descriptions. After the whole run
+finishes uploading, GitHub Actions immediately pushes the combined state, before failure notifications
+and artifact uploads.
+
+The Apps Script `submitAlerts` runs every 5 minutes and checks that public file. It sends **one email per
+upload run** to clipitup2655@gmail.com for qualifying clips less than 30 minutes old, remembering sent
+clips in the Script Property `SUBMIT_ALERTED`. The email starts with the video links, followed by a big
+button. That button opens `docs/submit.html` on GitHub Pages (`main`, `/docs`); its button copies the
+video links and opens Content Rewards. Clips for the same campaign share one button, because Content
+Rewards accepts multiple links together. Different campaigns have separate buttons in the same email.
+The owner then taps **Submit clip**, long-presses **Paste**, ticks the requirements checkbox and taps
+**Submit clip**. Never automate the Content Rewards website.
+
+To enable alerts, replace the Apps Script with `apps-script/Code.gs`, save it, and run
+**installSubmitTrigger** once (not `setup`). Rerunning it does not create duplicate triggers.
+`stopReporting` removes this trigger along with the reporting triggers. The daily email lists qualifying
+clips as not marked submitted only while their 30-minute window is still open. It cannot see submissions
+made on Content Rewards; ignore the reminder if you already submitted.
+
 ## 7. Daily operating checklist
 
 1. Check notifications (ntfy) and the CI run history: did the scheduled runs post? Any failures?
