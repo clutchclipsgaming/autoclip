@@ -51,8 +51,8 @@ def read_uploads():
                     continue
                 try:
                     r = json.loads(line)
-                    if isinstance(r, dict):
-                        out.append(r)
+                    if isinstance(r, dict) and r.get("type") != "long":
+                        out.append(r)   # weekly long-form compilations are not Shorts style data
                 except json.JSONDecodeError:
                     log("style learning: ignored a malformed upload log line")
     return out

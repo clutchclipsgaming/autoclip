@@ -165,3 +165,11 @@ Use only the numbers the owner gives you. Compare clips by views, retention, lik
 - Don't suggest deleting campaign posts during review or before their required retention period.
 
 Start by confirming in one or two sentences that you understand, then create PROJECT_STATE.md and continue with the Tyr and TrollHeim clips.
+
+## Weekly long-form compilation (added Jan 1, 2027)
+Every Sunday 03:00 UTC (12:00 JST) the GitHub workflow makes one 8-12 minute 16:9 countdown video ("Top N ... This Week")
+from the week's best Lacy and YourRAGE clips, with branded intro, rank cards, captions and a subscribe outro, and uploads it
+publicly. Code: `autoclip/compilation.py`; settings: optional `compilation:` block in `config.yaml` (defaults are in the code).
+Manual: Actions > Run workflow > task = compilation (dry_run = render only). Log records have `"type": "long"` in
+`state/uploads.jsonl`. Custom thumbnails may be refused until the channel is phone-verified; that does not fail the run.
+Details: RUNBOOK.md section 17.

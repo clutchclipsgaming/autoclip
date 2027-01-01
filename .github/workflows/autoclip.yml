@@ -4,6 +4,7 @@ on:
   schedule:
     - cron: "0 0 * * *"   # 00:00 UTC = 09:00 JST = 7 PM US Eastern (previous day)
     - cron: "0 2 * * *"   # 02:00 UTC = 11:00 JST = 9 PM US Eastern (previous day)
+    - cron: "0 3 * * 0"   # Sunday 03:00 UTC = 12:00 JST: weekly long-form compilation
   workflow_dispatch:
     inputs:
       uploads:
@@ -15,9 +16,9 @@ on:
         type: boolean
         default: false
       task:
-        description: "clips = normal clipping run; branding = only apply channel description/keywords/banner"
+        description: "clips = normal clipping run; branding = only apply channel description/keywords/banner; compilation = weekly long-form video"
         type: choice
-        options: [clips, branding]
+        options: [clips, branding, compilation]
         default: clips
 
 permissions:
@@ -29,7 +30,7 @@ concurrency:
 
 jobs:
   run:
-    if: ${{ github.event.inputs.task != 'branding' }}
+    if: ${{ github.event.inputs.task != 'branding' && github.event.inputs.task != 'compilation' && github.event.schedule != '0 3 * * 0' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -150,3 +151,75 @@ jobs:
             git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && break
             sleep 5
           done
+
+  # Weekly long-form compilation: Sunday 03:00 UTC (12:00 JST), or manually with task = compilation.
+  # One extra upload (~1,600 quota units) on top of the 4 daily Shorts. Tick "dry_run" to render only.
+  compilation:
+    if: ${{ (github.event_name == 'schedule' && github.event.schedule == '0 3 * * 0') || (github.event_name == 'workflow_dispatch' && github.event.inputs.task == 'compilation') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install ffmpeg and fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Cache Whisper model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-small-en-v1
+
+      - name: Make weekly compilation
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_EXPECTED_CHANNEL_ID: ${{ vars.YT_EXPECTED_CHANNEL_ID }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            python -m autoclip.compilation --dry-run --out out/compilation
+          else
+            python -m autoclip.compilation --out out/compilation
+          fi
+
+      - name: Commit state back
+        if: ${{ always() && github.event.inputs.dry_run != 'true' }}
+        run: |
+          git config user.name "autoclip-bot"
+          git config user.email "autoclip-bot@users.noreply.github.com"
+          git add state/
+          if git diff --cached --quiet; then echo "state unchanged"; exit 0; fi
+          git commit -m "autoclip: update state [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && break
+            sleep 5
+          done
+
+      - name: Notify failure
+        if: failure()
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python -m autoclip.notify "Clutch Clips autopilot" "Weekly compilation run failed. See ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
+
+      - name: Upload compilation as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compilation-${{ github.run_number }}
+          path: out/compilation/
+          retention-days: 3
+          if-no-files-found: ignore

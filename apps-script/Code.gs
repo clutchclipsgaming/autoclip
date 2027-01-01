@@ -1503,7 +1503,7 @@ var SUBMIT = {
   WINDOW: 30 * 60 * 1000,
   STEPS: [
     'Tap the big button to copy the video link and open the campaign.',
-    'Tap Submit clip, then long-press the link box and tap Paste.',
+    'Tap Submit clip (if asked, sign in with Google: clipitup2655@gmail.com), then long-press the link box and tap Paste to paste the YouTube link above.',
     'Tick the requirements checkbox and tap Submit clip.'
   ]
 };
