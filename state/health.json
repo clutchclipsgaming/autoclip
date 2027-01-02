@@ -2,17 +2,19 @@
  "action_items": [],
  "active_strategy": "top_velocity",
  "auto_fixes": [],
- "last_feedback": "Your last feedback: 👎 on Jan 2 - bot is now being pickier: only the fastest-rising top clips, to raise views per video",
+ "last_feedback": "Your last feedback: 👎 on Jan 2 - already adjusting, results in about 2 day(s)",
  "lines": [
   "Run health: 6 runs in 24 h, 0 failed (none).",
   "Upload health: 5 uploads in the last 72 h are public and processed, no claims seen.",
+  "Playlists: checked 4 recent upload(s).",
   "Quality: 0/4 renders failed QA in 3 days.",
-  "Your last feedback: 👎 on Jan 2 - bot is now being pickier: only the fastest-rising top clips, to raise views per video",
+  "Feedback bad: logged_only (already adjusting, results in about 2 day(s))",
+  "Your last feedback: 👎 on Jan 2 - already adjusting, results in about 2 day(s)",
   "Trying now: being pickier: only the fastest-rising top clips, to raise views per video. Results checked around Jan 5 09:42 JST."
  ],
  "status": "ok",
  "summary": "Autopilot health: ok",
  "trying_now": "Trying now: being pickier: only the fastest-rising top clips, to raise views per video. Results checked around Jan 5 09:42 JST.",
- "updated_at": "2027-01-02T10:32:15+00:00",
+ "updated_at": "2027-01-02T13:23:57+00:00",
  "uploads_paused": false
 }

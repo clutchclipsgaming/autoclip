@@ -6,10 +6,16 @@
  },
  "feedback_strategy": "top_velocity",
  "max_shorts_per_day": null,
+ "playlist_verified": {
+  "28Qe7PA_nAE": "Lacy Best Moments",
+  "3NNwt1ACc_c": "Lacy Best Moments",
+  "QXisEkBBMps": "Jynxzi Best Moments",
+  "jiVgoT1WwB8": "Lacy Best Moments"
+ },
  "quality_tighten": false,
  "retried": {},
  "skip_hook_styles": [],
  "suppression_mode": false,
- "updated_at": "2027-01-02T10:32:15+00:00",
+ "updated_at": "2027-01-02T13:23:57+00:00",
  "uploads_paused": false
 }
