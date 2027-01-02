@@ -130,4 +130,26 @@ def transcribe(path, model_name, threads=None):
             if not best:
                 raise
             log(f"transcription: retry failed, keeping first pass: {e}")
-    return best
+    return collapse_repeats(best)
+
+
+def collapse_repeats(segments):
+    """Drop Whisper stutter loops like 'when when when' -> 'when' (3+ identical words in a row)."""
+    norm = lambda w: re.sub(r"[^\w']", "", w.get("word", "")).lower()
+    for seg in segments:
+        ws, out = seg.get("words", []), []
+        for w in ws:
+            if len(out) >= 1 and norm(w) and norm(w) == norm(out[-1]) and len(out) >= 2 and norm(out[-2]) == norm(w):
+                continue
+            out.append(w)
+        if len(out) != len(ws):
+            # also remove the 2nd copy so a triple becomes one word
+            final = []
+            for w in out:
+                if final and norm(w) and norm(w) == norm(final[-1]):
+                    continue
+                final.append(w)
+            seg["words"] = final
+            if "text" in seg:
+                seg["text"] = "".join(w["word"] for w in final).strip() if final and final[0]["word"].startswith(" ") else " ".join(w["word"].strip() for w in final)
+    return segments

@@ -185,7 +185,7 @@ def main():
                 share = max(share, 0.30)   # still limited so Lacy keeps at least 55%
             if chosen_scouts and selector is not None:
                 # Exploration comes out of the non-Lacy share so Lacy keeps at least its min_share (55%).
-                lacy_floor = max([float(x.get("min_share", 0) or 0) for x in cfg["streamers"]
+                lacy_floor = max([__import__("autoclip.learning", fromlist=["x"]).active_min_share(x) for x in cfg["streamers"]
                                   if x.get("login") == "lacy"] or [0.0])
                 others = sum(v for k, v in weights.items() if k != "lacy")
                 share = max(0.0, min(share, others - max(0.0, lacy_floor - weights.get("lacy", 0.0))))

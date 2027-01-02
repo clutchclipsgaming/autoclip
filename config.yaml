@@ -10,6 +10,7 @@ streamers:
     tags: ["lacy", "lacy clips"]
     weight: 0.70
     min_share: 0.55
+    campaign_end: "2027-01-21"   # min_share stops applying after this date (Lacy $30K pool closes)
     # Normalized [x, y, width, height] of the captions burned into this streamer's broadcast.
     source_caption_bands:
       - [0.08, 0.895, 0.84, 0.080]
@@ -33,7 +34,7 @@ source:
 
 uploads:
   per_run: 3                  # uploads per run (YouTube quota allows ~6/day)
-  max_per_day: 6              # hard cap across all runs in one UTC day
+  max_per_day: 4              # hard cap; creator.MAX_SHORTS_PER_DAY=4 in code always wins
   privacy_status: "public"    # public | unlisted | private
   category_id: "20"           # 20 = Gaming
   made_for_kids: false

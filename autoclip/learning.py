@@ -17,6 +17,20 @@ KNOWN_STYLES = {
 }
 
 
+
+def active_min_share(s, today=None):
+    """min_share applies only until the streamer's campaign_end (YYYY-MM-DD)."""
+    import datetime as _dt
+    end = s.get("campaign_end")
+    if end:
+        today = today or _dt.datetime.utcnow().date()
+        try:
+            if today > _dt.date.fromisoformat(str(end)):
+                return 0.0
+        except ValueError:
+            pass
+    return float(s.get("min_share", 0) or 0)
+
 def stats_path():
     return os.path.join(ROOT, "state", "style_stats.json")
 
@@ -288,7 +302,7 @@ def streamer_weights(cfg, stats):
         weights = {k: v / total for k, v in weights.items()}
 
     # Preserve configured minimum shares (Lacy remains the majority by default).
-    floors = {s["login"]: float(s.get("min_share", 0) or 0) for s in streamers}
+    floors = {s["login"]: active_min_share(s) for s in streamers}
     floors = {k: v for k, v in floors.items() if v > 0}
     if floors and len(weights) > 1 and sum(floors.values()) <= 1.0:
         for _ in range(5):
