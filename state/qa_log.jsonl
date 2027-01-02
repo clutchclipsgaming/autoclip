@@ -1,2 +1,4 @@
 {"at": "2027-01-02T00:41:29+00:00", "passed": true, "reasons": [], "style": {"hook_style": "mid_frame_pop", "caption_style": "two_line_subtitle"}}
 {"at": "2027-01-02T00:42:09+00:00", "passed": true, "reasons": [], "style": {"hook_style": "top_yellow", "caption_style": "two_line_subtitle"}}
+{"at": "2027-01-02T02:44:36+00:00", "passed": true, "reasons": [], "style": {"hook_style": "top_yellow", "caption_style": "keyword_highlight"}}
+{"at": "2027-01-02T02:45:22+00:00", "passed": true, "reasons": [], "style": {"hook_style": "white_box", "caption_style": "word_pop"}}

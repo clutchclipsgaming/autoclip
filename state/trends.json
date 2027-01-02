@@ -4,38 +4,38 @@
    "clips_24h": 30,
    "display": "Stable Ronaldo",
    "login": "stableronaldo",
-   "velocity": 150.3
-  },
-  {
-   "clips_24h": 30,
-   "display": "CaseOh",
-   "login": "caseoh_",
-   "velocity": 53.8
+   "velocity": 108.3
   },
   {
    "clips_24h": 30,
    "display": "Jynxzi",
    "login": "jynxzi",
-   "velocity": 35.0
+   "velocity": 57.0
+  },
+  {
+   "clips_24h": 30,
+   "display": "CaseOh",
+   "login": "caseoh_",
+   "velocity": 53.6
   },
   {
    "clips_24h": 30,
    "display": "Kai Cenat",
    "login": "kaicenat",
-   "velocity": 7.3
+   "velocity": 7.6
   },
   {
-   "clips_24h": 16,
+   "clips_24h": 27,
    "display": "Adapt",
    "login": "adapt",
-   "velocity": 1.8
+   "velocity": 1.4
   },
   {
    "clips_24h": 14,
    "display": "Fanum",
    "login": "fanum",
-   "velocity": 1.7
+   "velocity": 1.4
   }
  ],
- "updated_at": "2027-01-02T00:40:44+00:00"
+ "updated_at": "2027-01-02T02:43:33+00:00"
 }
