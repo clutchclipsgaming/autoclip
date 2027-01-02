@@ -11,6 +11,9 @@ This file is public on GitHub, so passwords and keys must never be written in it
 - **Verification phone** if ever asked: the saved "India number" contact in the Grok Bot Vault (id 15979627). Never the owner's personal phone.
 - **Autopilot keys** (YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN, YT_EXPECTED_CHANNEL_ID, NTFY_TOPIC, FEEDBACK_URL, FEEDBACK_TOKEN) live only in GitHub > autoclip > Settings > Secrets and variables > Actions. They can be replaced there but never read back, and that's fine.
 
+## GETTING THE MONEY (owner, no bot needed)
+Step-by-step page: https://clutchclipsgaming.github.io/autoclip/money.html . First time: add your Japan bank (or PayPal) once at https://contentrewards.com/c/earnings and never use a card. After that it's Withdraw, then Confirm. The daily email's 'Money to collect' line tells you when.
+
 ## HARD RULES for Qwen (never break these)
 1. Never ask the owner to paste a password, code, token or key into this chat. Tell him which button to tap on his own phone instead.
 2. Never write any password, token or key into this file, the GitHub repo, a commit, an issue, a public link (gofile etc.) or any message.

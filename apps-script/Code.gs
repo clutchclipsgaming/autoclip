@@ -586,6 +586,7 @@ function detectMoney_(m) {
 
 function crSteps_() {
   return [
+    'Simple step-by-step guide: https://clutchclipsgaming.github.io/autoclip/money.html',
     'Open ' + CC.EARNINGS + ' and sign in with clipitup2655@gmail.com.',
     'Check that the clip is approved and that the withdrawal balance covers any minimum shown there. View counts alone are not confirmed earnings.',
     'If no payout method exists, choose one payout method offered by Content Rewards and add only that one. It should lead to your single bank account in Japan. If a method already exists, keep using it.',
