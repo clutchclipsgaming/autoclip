@@ -227,3 +227,10 @@ The daily email has a dashboard and three feedback buttons (Doing good / Not goo
 the Apps Script web app using GitHub secrets FEEDBACK_URL and FEEDBACK_TOKEN (`autoclip/feedback.py`). At most one strategy
 change per 72 h; "Not good" rotates through top-velocity clips, stronger hooks/new packaging, bigger scout share, and all
 4 slots. Feedback never raises caps or loosens safety. Details: RUNBOOK.md section 20.
+
+## WHEN CAMPAIGNS END OR STOP PAYING (fallback)
+- Never pause uploads. Views and subscribers still build toward YouTube paying directly (YPP), so keep posting.
+- Lacy $30K pool closes Jan 21, 2027. After that, Lacy clips still earn views but no campaign money. Check https://contentrewards.com/c/campaigns for open gaming/streamer campaigns that pay per view on YouTube Shorts, and switch the creator list in config.yaml to the best 1-2 of them (keep ~15% trend scouting).
+- If a creator is in a big controversy or a campaign changes its rules (e.g. YouTube no longer allowed), remove that creator from config.yaml right away.
+- If no campaign pays: keep posting the top-viewed creators for growth; income is $0 until YPP, which is expected.
+- Missed 30-minute submit windows only lose that clip's campaign pay; the video still counts for views. Turn on phone notifications for the ntfy app and Gmail to catch more.
