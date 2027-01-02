@@ -236,6 +236,7 @@ change per 72 h; "Not good" rotates through top-velocity clips, stronger hooks/n
 - Missed 30-minute submit windows only lose that clip's campaign pay; the video still counts for views. Turn on phone notifications for the ntfy app and Gmail to catch more.
 
 ## DEFERRED UPGRADES (do after Jan 6 usage reset; new uploads only, delete nothing)
+Full spec: NEXT_BUILD.md
 1. QA: assert hook pixels visible at t=0-0.5s; reconcile render vs metadata combo.
 2. Scouts (Jynxzi etc.): add source_caption_bands or reject baked text in the hook zone.
 3. Framing: single full-frame face-tracked crop for Lacy/YourRAGE (no stacked doubles) + reject top-of-head crops.
