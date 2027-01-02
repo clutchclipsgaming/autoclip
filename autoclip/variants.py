@@ -241,7 +241,7 @@ def _generate_short_fallback(hook_type, clip, segments):
             if hook_type == "curiosity":
                 return two_lines((text if text.endswith(("?", "!")) else text + "...") + "|HERE'S WHAT HAPPENED"), "transcript"
             if hook_type == "wait_for_it":
-                return two_lines("WAIT FOR IT...|" + text), "transcript"
+                return two_lines(text), "transcript"
             if hook_type == "quote":
                 return '"' + two_lines(text) + '"', "transcript"
             return two_lines(text), "transcript"
@@ -292,7 +292,10 @@ def _generate_hook(hook_type, clip, segments):
         return '"' + two_lines(text) + '"', "transcript"
 
     if hook_type == "wait_for_it":
-        return two_lines(f"WAIT FOR IT...|{q}"), "transcript"
+        prefix = f"{display} SAID"
+        if len(prefix) <= 24:
+            return two_lines(f'{prefix}|"{q}"') if len(q) <= 34 else two_lines(q), "transcript"
+        return two_lines(q), "transcript"
 
     if hook_type == "stakes":
         def stake(x):
@@ -379,7 +382,7 @@ def apply_variants(clip, segments, cfg, style):
         if len(quote) > 42:
             quote_fallback = True
         quote = quote[0].upper() + quote[1:] if quote else quote
-        title = f'What do you think {display} meant? "{quote}"'
+        title = f'Why did {display} say "{quote}"?'
         if display.lower() in quote.lower():
             title = f'Did you catch this {display} moment: "{quote}"?'
     elif tt == "streamer_reaction":

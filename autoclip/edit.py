@@ -205,6 +205,127 @@ def single_caption_words(words):
     return out
 
 
+def add_peak_cta(ass_text, seg, dur, credit, src, rcfg, layout, plan, face_plan, cap_y):
+    """Add a one-second text-only CTA to a new Short, skipping it if no clear space exists."""
+    import re
+    from .qa import text_events, overlapping_text, intersection
+    from .faces import crop_at, detect_faces
+
+    ident = " ".join(str(x or "") for x in (
+        rcfg.get("campaign"), rcfg.get("login"), credit,
+        os.path.basename(src) if not rcfg.get("login") else "")).lower()
+    if "trollheim" in re.sub(r"[^a-z0-9]", "", ident):
+        return ass_text
+    tyr = bool(re.search(r"(?<![a-z])tyr(?![a-z])", ident)) or ident.startswith("tyr")
+
+    point = None
+    for key in ("payoff", "payoff_time", "payoff_at", "peak", "peak_time", "peak_at"):
+        value = rcfg.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            point = float(value)
+            break
+    if point is None or not (0 <= point <= dur - 1.0):
+        point = max(0.0, dur - 1.5)
+    st = round(point, 2)
+    en = round(min(dur, st + 1.0), 2)
+    if en <= st:
+        return ass_text
+
+    header = "Style: CTA,Anton,40,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,4,2,8,80,160,0,1\n"
+    base = ass_text.replace("[Events]", header + "[Events]", 1)
+    events = text_events(ass_text)
+
+    import cv2
+    obstacles = []
+    cap = cv2.VideoCapture(seg)
+    frames = []
+    try:
+        for t in (st + .1, st + .5, max(st, en - .1)):
+            cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
+            ok, frame = cap.read()
+            if not ok:
+                return ass_text
+            frames.append((t, frame))
+    finally:
+        cap.release()
+
+    def mapping(t, frame):
+        h, w = frame.shape[:2]
+        if face_plan is not None:
+            x, y, cw, ch = crop_at(face_plan, t)
+            return lambda b: [(b[0]-x)*1080/cw, (b[1]-y)*1920/ch,
+                              (b[2]-x)*1080/cw, (b[3]-y)*1920/ch]
+        if layout == "crop":
+            cw = int(h * 9 / 16) // 2 * 2
+            segs = plan["segments"] or [[0, dur, .5]]
+            cx = segs[-1][2]
+            for a, b, c in segs:
+                if t < b:
+                    cx = c
+                    break
+            x = max(0, min(w-cw, int(cx*w-cw/2)))
+            return lambda b: [(b[0]-x)*1080/cw, b[1]*1920/h,
+                              (b[2]-x)*1080/cw, b[3]*1920/h]
+        # ffmpeg scale=1080:-2 rounds to the nearest even height.
+        fh = max(2, int(h * 1080 / w / 2 + .5) * 2)
+        return lambda b: [b[0]*1080/w, b[1]*fh/h+560, b[2]*1080/w, b[3]*fh/h+560]
+
+    for t, frame in frames:
+        transform = mapping(t, frame)
+        for x, y, w, h in detect_faces(frame):
+            obstacles.append(transform([x-w*.1, y-h*.15, x+w*1.1, y+h*1.1]))
+        if tyr:
+            # Keep the official Tyr logo visible; avoid any source text during this second.
+            import csv, io
+            exe = shutil.which("tesseract")
+            if not exe:
+                return ass_text
+            _, buf = cv2.imencode(".png", frame)
+            r = subprocess.run([exe, "stdin", "stdout", "--psm", "11", "tsv"], input=buf.tobytes(),
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
+            if r.returncode:
+                return ass_text
+            for row in csv.DictReader(io.StringIO(r.stdout.decode("utf-8", "replace")),
+                                      delimiter="\t", quoting=csv.QUOTE_NONE):
+                if (row.get("text") or "").strip():
+                    x, y = float(row["left"]), float(row["top"])
+                    obstacles.append(transform([x-40, y-40, x+float(row["width"])+40,
+                                                y+float(row["height"])+40]))
+    # Include neighbouring analysed faces in case the video moves between samples.
+    if face_plan is not None:
+        for f in rcfg.get("_cta_frames", []):
+            if abs(f["t"] - (st + .5)) <= 1.0:
+                transform = mapping(f["t"], frames[0][1])
+                for x, y, w, h in f["faces"]:
+                    obstacles.append(transform([x, y, x+w, y+h]))
+    if tyr:
+        if rcfg.get("logo_box"):
+            x, y, w, h = rcfg["logo_box"]
+            obstacles.append([x*1080, y*1920, (x+w)*1080, (y+h)*1920])
+        else:
+            # Tyr is normally assembled manually. Keep the usual corner logo areas clear too.
+            obstacles.extend([[0, 0, 400, 480], [680, 0, 1080, 480],
+                              [0, 1300, 400, 1920], [680, 1300, 1080, 1920]])
+
+    text = "Subscribe for more" if tyr else "Subscribe for daily Twitch moments"
+    # Prefer mid-upper space; use another safe band only if the face occupies it.
+    for y in list(range(270, 721, 30)) + list(range(750, int(cap_y)-120, 30)):
+        tags = "{\\an8\\pos(500," + str(y) + ")}"
+        line = f"Dialogue: 2,{ass_time(st)},{ass_time(en)},CTA,,0,0,0,,{tags}{text}\n"
+        candidate = base.rstrip("\n") + "\n" + line
+        e = text_events(candidate)[-1]
+        box = e["box"]
+        if box[0] < 60 or box[2] > 900 or box[3] > cap_y - 120:
+            continue
+        if any(intersection(box, o) > 0 for o in obstacles):
+            continue
+        if overlapping_text(events + [e]):
+            continue
+        return candidate
+    log("peak CTA skipped: no clear space")
+    return ass_text
+
+
 def render(src, out, segments, hook, credit, rcfg, max_len=58.0, style=None, start=0.0):
     tmp = tempfile.mkdtemp(prefix="autoclip_")
     start = max(0.0, float(start or 0.0))
@@ -328,6 +449,14 @@ def render(src, out, segments, hook, credit, rcfg, max_len=58.0, style=None, sta
     if face_plan is not None and style and style.get("hook_style") == "mid_frame_pop":
         # Keep the pop animation, but don't cover the enlarged face.
         ass_text = ass_text.replace(r"\an5\pos(540,930)", r"\an8\pos(540,300)")
+    if rcfg.get("peak_cta"):
+        try:
+            cta_cfg = dict(rcfg)
+            if face_plan is not None:
+                cta_cfg["_cta_frames"] = analysis["frames"]
+            ass_text = add_peak_cta(ass_text, seg, dur, credit, src, cta_cfg, layout, plan, face_plan, cap_y)
+        except Exception as e:
+            log(f"peak CTA skipped: {e}")
     with open(ass, "w", encoding="utf-8") as f:
         f.write(ass_text)
     ass_f = ass.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")

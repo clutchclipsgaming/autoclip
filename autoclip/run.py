@@ -344,8 +344,22 @@ def main():
         if quality["enabled"] and not style:
             from .metadata import vet_legacy_metadata
             meta = vet_legacy_metadata(meta, clip, segments)
+        from .metadata import remove_generic
+        meta = remove_generic(meta, clip, render_segments if style else segments, style)
         meta = ensure_campaign_caption(clip["login"], meta)
         rcfg = dict(cfg["render"], quality=quality)
+        rcfg["peak_cta"] = bool((cfg.get("creator") or {}).get("peak_cta", False))
+        rcfg["login"] = clip["login"]
+        if streamer_for_cta := next((s for s in cfg.get("streamers", []) if s.get("login") == clip.get("login")), None):
+            if streamer_for_cta.get("campaign"):
+                rcfg["campaign"] = str(streamer_for_cta["campaign"])
+            if streamer_for_cta.get("logo_box"):
+                rcfg["logo_box"] = streamer_for_cta["logo_box"]
+        for key in ("payoff", "payoff_time", "payoff_at", "peak", "peak_time", "peak_at"):
+            value = clip.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                rcfg[key] = value - (render_start if style else 0.0)
+                break
         if sup.get("feedback_strategy") == "stronger_hooks":
             rcfg["hook_seconds"] = max(float(rcfg.get("hook_seconds", 2.2)), 3.0)
         streamer_cfg = next((s for s in cfg.get("streamers", []) if s.get("login") == clip.get("login")), {})
@@ -480,7 +494,8 @@ def main():
                 upload_rec["scout"] = True
             try:
                 extra = creator.after_upload(yt, vid, cid, clip["login"], clip["display"], quota,
-                                             uploads_still_planned=max(0, want - len(log_lines)))
+                                             uploads_still_planned=max(0, want - len(log_lines)),
+                                             segments=render_segments if style else segments)
                 upload_rec.update(extra)
             except Exception as e:
                 log(f"creator extras failed (upload kept): {e}")

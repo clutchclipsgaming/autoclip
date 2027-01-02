@@ -728,6 +728,19 @@ def main():
         if c["context"] in seen:
             c["context"] = next(g for g in GENERIC_CAPTIONS if g not in seen)
         seen.add(c["context"])
+    from .metadata import is_generic, specific_quote
+    for i, c in enumerate(ordered):
+        if is_generic(c["context"]):
+            quote = specific_quote(c.get("segments") or [])
+            name = c.get("display") or c.get("login") or ""
+            specific = f'{name}: "{quote}"' if quote and name else ""
+            if specific and not is_generic(specific) and specific not in seen:
+                replacement = specific
+            else:
+                replacement = next((g for g in GENERIC_CAPTIONS[1:] + GENERIC_CAPTIONS[:1]
+                                    if not is_generic(g) and g not in seen), f"{name} on stream".strip())
+            c["context"] = replacement
+            seen.add(replacement)
     week_label = "WEEK OF " + (now - datetime.timedelta(days=now.weekday())).strftime("%b %d, %Y").upper()
     video, timeline = render_compilation(ordered, out_dir, cfg, cc, week_label)
     meta = make_compilation_metadata(ordered, timeline, now)

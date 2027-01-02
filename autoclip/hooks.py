@@ -8,15 +8,15 @@ MIN_CONFIDENCE = 0.55
 
 # Each template is a complete, grammatical sentence. Keep lines short enough for vertical video.
 TEMPLATES = {
-    "funny": ["THIS GETS FUNNIER|AS IT GOES", "WAIT FOR IT...|THIS IS HILARIOUS", "NOBODY EXPECTED|THIS TO HAPPEN",
+    "funny": ["THIS GETS FUNNIER|AS IT GOES", "{name} SAID SOMETHING|VERY FUNNY", "NOBODY EXPECTED|THIS TO HAPPEN",
               "CAN YOU WATCH THIS|WITHOUT LAUGHING?"],
-    "rage": ["WATCH WHAT MADE|{name} LOSE PATIENCE", "WAIT FOR IT...|THINGS GET HEATED", "THIS MOMENT MADE|{name} VERY ANGRY",
+    "rage": ["WATCH WHAT MADE|{name} LOSE PATIENCE", "{name} SAID SOMETHING|WHILE ANGRY", "THIS MOMENT MADE|{name} VERY ANGRY",
              "WHY DID {name}|GET SO UPSET?"],
-    "shock": ["NOBODY SAW|THIS COMING", "WAIT FOR IT...|LOOK AT THIS REACTION", "DID YOU EXPECT|THIS TO HAPPEN?",
+    "shock": ["NOBODY SAW|THIS COMING", "{name} SAID SOMETHING|VERY SURPRISING", "DID YOU EXPECT|THIS TO HAPPEN?",
               "THIS CAUGHT {name}|BY SURPRISE"],
     "competitive": ["EVERYTHING COMES DOWN|TO THIS MOMENT", "WATCH {name}|TRY TO PULL THIS OFF", "CAN {name}|MAKE THIS WORK?",
-                    "WAIT FOR IT...|THIS ROUND MATTERS"],
-    "curious": ["WAIT FOR IT...|LISTEN TO THIS", "WHAT WILL {name}|SAY NEXT?", "HERE IS WHAT|{name} HAD TO SAY",
+                    "{name} SAID SOMETHING|ABOUT THIS ROUND"],
+    "curious": ["{name} SAID SOMETHING|ON STREAM", "WHAT WILL {name}|SAY NEXT?", "HERE IS WHAT|{name} HAD TO SAY",
                 "LISTEN UNTIL|THE END OF THIS"],
 }
 
@@ -183,8 +183,13 @@ def fallback_hook(clip, segments, hook_type="curiosity"):
         choices = [i for i, t in enumerate(bank) if t.endswith("?")]
         i = choices[_index(clip, hook_type, len(choices))]
     elif hook_type == "wait_for_it":
-        choices = [i for i, t in enumerate(bank) if t.startswith("WAIT FOR IT")]
+        choices = [i for i, t in enumerate(bank) if t.startswith("{name} SAID SOMETHING|")]
         i = choices[0] if choices else 0
+        from .metadata import specific_quote
+        from .variants import two_lines
+        quote = specific_quote(segments)
+        if quote:
+            return two_lines(quote)
     elif hook_type == "quote":
         i = 0
     elif hook_type == "stakes":
@@ -196,7 +201,7 @@ def fallback_hook(clip, segments, hook_type="curiosity"):
     if max(len(x) for x in hook.split("|")) > 27:
         hook = bank[0].format(name=name)
         if max(len(x) for x in hook.split("|")) > 27:
-            hook = "NOBODY SAW|THIS COMING" if mood == "shock" else "WAIT FOR IT...|LISTEN TO THIS"
+            hook = "NOBODY SAW|THIS COMING" if mood == "shock" else "HERE IS WHAT|HAPPENED ON STREAM"
     return hook
 
 
@@ -210,7 +215,7 @@ def is_vetted(hook, clip=None):
             for n in names:
                 if h == t.format(name=n):
                     return True
-    return h in {"WAIT FOR IT...|LISTEN TO THIS"}
+    return h in {"HERE IS WHAT|HAPPENED ON STREAM"}
 
 
 def fallback_title(clip, segments, template="streamer_prefix"):
@@ -260,7 +265,7 @@ def hook_problem(hook, segments, clip):
     core = (hook or "").replace('"', "")
     parts = [p.strip() for p in core.split("|") if p.strip()]
     display = display_name(clip).upper()
-    additions = {"HERE'S WHAT HAPPENED", "WHAT HAPPENS NEXT?", f"{display}'S MOMENT", f"{display} CONTINUES"}
+    additions = {"HERE'S WHAT HAPPENED", "WHAT HAPPENS NEXT?", f"{display}'S MOMENT", f"{display} CONTINUES", f"{display} SAID"}
     rest = []
     for p in parts:
         if p in additions or p == "WAIT FOR IT...":

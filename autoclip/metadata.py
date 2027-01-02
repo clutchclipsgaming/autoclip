@@ -139,3 +139,67 @@ def vet_legacy_metadata(meta, clip, segments):
         meta["title_origin"] = "source"
     meta["mood"] = hooks.mood_of(clip, segments)
     return meta
+
+
+BANNED_PHRASES = ["Wait for it", "Watch till the end", "You won't believe this", "Crazy moment",
+                  "Thoughts?", "What do you think?", "Like and subscribe", "Drop a comment"]
+
+
+def is_generic(text):
+    t = re.sub(r"\s+", " ", (text or "").lower().replace("’", "'").replace("|", " "))
+    return any(p.lower() in t for p in BANNED_PHRASES)
+
+
+def specific_quote(segments, limit=30):
+    from . import hooks
+    from .variants import phrases
+    for p in phrases(segments or []):
+        text = p["text"].strip(" .,!?").replace("|", "")
+        if (text and len(text) <= limit and text.isascii() and not is_generic(text)
+                and not hooks.grammar_problem(text)):
+            return text
+    return ""
+
+
+def remove_generic(meta, clip, segments, style=None):
+    """Replace generic text on new uploads with a clip quote or another template."""
+    from . import hooks
+    if not (is_generic(meta.get("title")) or is_generic(meta.get("hook"))):
+        return meta
+    meta = dict(meta)
+    style = style or {}
+    display = clip.get("display") or clip.get("login") or "The streamer"
+    quote = specific_quote(segments)
+    source = clean_text(clip.get("title") or "")
+    safe_source = source if source and not is_generic(source) and not hooks.title_problem(source, display) else ""
+
+    if is_generic(meta.get("hook")):
+        from .variants import two_lines, HOOK_TYPES
+        candidates = []
+        if quote:
+            candidates.append((two_lines(quote), "transcript"))
+        order = list(HOOK_TYPES)
+        current = style.get("hook_type", "wait_for_it")
+        start = order.index(current) + 1 if current in order else 0
+        for kind in order[start:] + order[:start]:
+            candidates.append((hooks.fallback_hook(clip, segments, kind), "template_fallback"))
+        mood = hooks.mood_of(clip, segments)
+        candidates += [(t.format(name=display.upper()), "template_fallback") for t in hooks.TEMPLATES[mood]]
+        candidates.append(("NOBODY SAW|THIS COMING", "template_fallback"))
+        meta["hook"], meta["hook_origin"] = next(c for c in candidates if not is_generic(c[0]))
+
+    if is_generic(meta.get("title")):
+        candidates = []
+        if quote:
+            candidates.append(f'{display}: "{quote[0].upper() + quote[1:]}"')
+        if safe_source:
+            candidates.append(f"{display}: {safe_source}")
+        order = ["streamer_prefix", "streamer_suffix", "streamer_question", "streamer_reaction"]
+        current = style.get("title_template", "streamer_question")
+        start = order.index(current) + 1 if current in order else 0
+        candidates += [hooks.fallback_title(clip, segments, k) for k in order[start:] + order[:start]]
+        candidates.append("Stream highlights")
+        title = next(c for c in candidates if not is_generic(c))
+        meta["title"] = title.replace("<", "").replace(">", "")[:92].rstrip() + " #shorts"
+        meta["title_origin"] = "transcript" if quote else "template_fallback"
+    return meta

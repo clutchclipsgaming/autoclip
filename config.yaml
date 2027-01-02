@@ -80,3 +80,7 @@ quality:
   qa_frames: 12
   max_faceless_tail: 4.0      # reject clips whose ending loses the streamer's face this long
   source_ui_check: true       # reject rendered clips showing game Settings or Twitch Suggested UI
+
+# New Shorts only: one-second text-only subscribe pop after the payoff.
+creator:
+  peak_cta: true

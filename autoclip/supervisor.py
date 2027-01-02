@@ -452,6 +452,41 @@ def check_quality(rep, sup, state, now):
 
 # ---------------------------------------------------------------- main
 
+def check_campaign_ends(rep, cfg, now):
+    from .campaigns import CAMPAIGNS
+    today = now.date()
+    seen = set()
+
+    def visit(node, key="", parent=""):
+        if isinstance(node, list):
+            for item in node:
+                visit(item, key, parent)
+        elif isinstance(node, dict):
+            if node.get("campaign_end"):
+                ident = str(node.get("login") or key or node.get("name") or "Campaign")
+                name = str(node.get("display") or node.get("name") or ident)
+                try:
+                    end = datetime.date.fromisoformat(str(node["campaign_end"]))
+                except ValueError:
+                    rep.warn(f"Invalid campaign_end for {name}.")
+                    end = None
+                if end is not None and 3 <= (end - today).days <= 5 and (ident, end) not in seen:
+                    seen.add((ident, end))
+                    message = (f"{name} campaign ends {end.strftime('%b')} {end.day}. "
+                               f"Submit any last {name} clips; after that the channel keeps posting for growth automatically.")
+                    campaign = CAMPAIGNS.get(ident.lower()) or {}
+                    link = node.get("url") or campaign.get("url") or "https://contentrewards.com/c/earnings"
+                    rep.action(message, link, [
+                        f"Tap the link to open the {name} campaign.",
+                        f"If you have any new {name} clip that has not been submitted, submit it from its notification.",
+                        "You do not need to do anything else. The channel will keep posting automatically."
+                    ])
+            for k, v in node.items():
+                if isinstance(v, (dict, list)):
+                    visit(v, str(k), key if isinstance(key, str) else "")
+    visit(cfg)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
@@ -498,6 +533,11 @@ def main():
         check_quality(rep, sup, state, now)
     except Exception as e:
         rep.warn(f"Quality check failed: {str(e)[:120]}")
+
+    try:
+        check_campaign_ends(rep, load_config(), now)
+    except Exception as e:
+        rep.warn(f"Campaign end check failed: {str(e)[:120]}")
 
     if sup.get("replacements_due"):
         rep.lines.append(f"Replacements queued: {sup['replacements_due']}.")

@@ -119,10 +119,25 @@ class Quota:
 
 # ---------------------------------------------------------------- comments
 
-def pick_cta(rng=None, long=False, previous=None):
+def pick_cta(rng=None, long=False, previous=None, segments=None, display=None):
+    from .metadata import is_generic, specific_quote
     rng = rng or random.Random()
-    pool = [c for c in (LONG_CTAS if long else COMMENT_CTAS) if c != previous] or (LONG_CTAS if long else COMMENT_CTAS)
-    return rng.choice(pool)
+    bank = LONG_CTAS if long else COMMENT_CTAS
+    pool = [c for c in bank if c != previous] or bank
+    text = rng.choice(pool)
+    if not is_generic(text):
+        return text
+    quote = specific_quote(segments)
+    if quote:
+        name = display or "The streamer"
+        specific = f'{name} said "{quote}". Do you agree?'
+        if not is_generic(specific):
+            return specific
+    start = bank.index(text) + 1
+    for c in list(bank[start:]) + list(bank[:start]):
+        if not is_generic(c) and c != previous:
+            return c
+    return next((c for c in bank if not is_generic(c)), "Would you have played this the same way?")
 
 
 def post_channel_comment(yt, video_id, channel_id, text):
@@ -214,13 +229,13 @@ def add_to_playlist(yt, playlist_id, video_id, quota=None):
 
 
 def after_upload(yt, video_id, channel_id, login, display, quota, uploads_still_planned=0, long=False,
-                 previous_cta=None, rng=None):
+                 previous_cta=None, rng=None, segments=None):
     """Comment + playlist for one of our uploads, skipped if the quota budget is tight. Never raises."""
     result = {}
     if yt is None:
         return result
     if quota.extras_allowed(COST["comment"], uploads_still_planned):
-        text = pick_cta(rng, long=long, previous=previous_cta)
+        text = pick_cta(rng, long=long, previous=previous_cta, segments=segments, display=display)
         try:
             post_channel_comment(yt, video_id, channel_id, text)
             quota.charge("comment")
