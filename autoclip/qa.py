@@ -1,5 +1,7 @@
 """Automated checks on rendered videos before they can be uploaded."""
 import json
+import os
+import shutil
 import re
 import subprocess
 import numpy as np
@@ -142,6 +144,86 @@ def audio_check(path, duration):
     return result
 
 
+UI_WORDS = {
+    "suggested": "Suggested", "uggested": "Suggested",
+    "settings": "Settings", "setting": "Settings",
+}
+
+
+def source_ui_text(path, duration, events=None):
+    """Read the final rendered frames for leaked game menus or Twitch interface text."""
+    import csv, io, tempfile
+    import cv2
+    exe = shutil.which("tesseract")
+    if not exe:
+        return {"available": False, "hits": []}
+    count = max(6, min(30, int(duration / 2) + 1))
+    times = sorted({round(min(duration - .1, .2 + (duration - .4) * i / max(1, count - 1)), 3)
+                    for i in range(count)})
+    frames = []
+    cap = cv2.VideoCapture(path)
+    try:
+        for t in times:
+            cap.set(cv2.CAP_PROP_POS_MSEC, max(0, t) * 1000)
+            ok, frame = cap.read()
+            if ok:
+                frames.append((t, frame))
+    finally:
+        cap.release()
+
+    def inspect(item):
+        t, frame = item
+        ok, buf = cv2.imencode(".png", frame)
+        if not ok:
+            raise RuntimeError(f"could not encode frame at {t:.2f}s for text check")
+        env = dict(os.environ, OMP_THREAD_LIMIT="1")
+        r = subprocess.run([exe, "stdin", "stdout", "-l", "eng", "--psm", "11", "tsv"],
+                           input=buf.tobytes(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           timeout=20, env=env)
+        if r.returncode:
+            raise RuntimeError("text check failed: " + r.stderr.decode("utf-8", "replace")[:120])
+        found = []
+        own_tokens = []
+        for e in events or []:
+            if e["start"] - .3 <= t < e["end"] + .3:
+                own_tokens.append(set(re.findall(r"[a-z]+", e.get("text", "").lower())))
+        for row in csv.DictReader(io.StringIO(r.stdout.decode("utf-8", "replace")),
+                                  delimiter="\t", quoting=csv.QUOTE_NONE):
+            try:
+                conf = float(row.get("conf") or -1)
+            except ValueError:
+                continue
+            word = re.sub(r"[^a-z]", "", (row.get("text") or "").lower())
+            label = UI_WORDS.get(word)
+            if label and conf >= 55:
+                if any(word in own or label.lower() in own for own in own_tokens):
+                    # Ignore this occurrence only if it is on our own rendered text.
+                    try:
+                        x = float(row["left"]) + float(row["width"]) / 2
+                        y = float(row["top"]) + float(row["height"]) / 2
+                        sx = frame.shape[1] / 1080
+                        sy = frame.shape[0] / 1920
+                        inside = False
+                        for e in events or []:
+                            if e["start"] - .3 <= t < e["end"] + .3 and \
+                                    (word in set(re.findall(r"[a-z]+", e.get("text", "").lower())) or
+                                     label.lower() in set(re.findall(r"[a-z]+", e.get("text", "").lower()))):
+                                b = e["box"]
+                                if b[0]*sx-20 <= x <= b[2]*sx+20 and b[1]*sy-20 <= y <= b[3]*sy+20:
+                                    inside = True
+                        if inside:
+                            continue
+                    except (KeyError, TypeError, ValueError):
+                        pass
+                found.append({"time": t, "text": label, "confidence": round(conf, 1)})
+        return found
+
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        hits = [h for group in pool.map(inspect, frames) for h in group]
+    return {"available": True, "sampled": len(frames), "hits": hits}
+
+
 def check_video(path, info=None, qcfg=None):
     import cv2
     from .faces import detect_faces
@@ -262,6 +344,32 @@ def check_video(path, info=None, qcfg=None):
             reasons.append(f"face detected in {pr:.0%} of rendered frames; need {need:.0%}")
         elif median < min_area or qualifying/n < need-.10:
             reasons.append(f"face too small after rendering: median area {median:.1%}; need {min_area:.0%}")
+
+        # Overall presence can hide a broken ending. Reject a sustained faceless tail.
+        tail = []
+        for f in reversed(frames):
+            if "face_area" not in f:
+                tail.append(f)
+            else:
+                break
+        if len(tail) >= 2:
+            tail_start = tail[-1]["time"]
+            # Include half a sampling interval before the first missing frame.
+            previous = [f["time"] for f in frames if f["time"] < tail_start]
+            start = (previous[-1] + tail_start) / 2 if previous else 0.0
+            missing = duration - start
+            report["faces"]["faceless_tail_seconds"] = round(missing, 2)
+            if missing >= float(qcfg.get("max_faceless_tail", 4.0)):
+                reasons.append(f"face is missing for the final {missing:.1f}s of the video")
+
+    if qcfg.get("source_ui_check", False):
+        ui = source_ui_text(path, duration, events)
+        report["source_ui"] = ui
+        if not ui["available"]:
+            reasons.append("source interface text check unavailable (tesseract is not installed)")
+        elif len({h["time"] for h in ui["hits"]}) >= 2:
+            h = ui["hits"][0]
+            reasons.append(f"source menu or Twitch interface visible ({h['text']!r} at {h['time']:.1f}s)")
 
     report["passed"] = not reasons
     return report

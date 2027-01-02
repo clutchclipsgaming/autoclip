@@ -78,3 +78,5 @@ quality:
   min_face_area: 0.12         # face box area / rendered frame area
   max_zoom: 5.0
   qa_frames: 12
+  max_faceless_tail: 4.0      # reject clips whose ending loses the streamer's face this long
+  source_ui_check: true       # reject rendered clips showing game Settings or Twitch Suggested UI

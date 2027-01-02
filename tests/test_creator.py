@@ -81,7 +81,7 @@ class CreatorTests(unittest.TestCase):
         q = creator.Quota(persist=True, now=datetime.datetime(2027, 1, 5, 1, tzinfo=UTC))
         q.used = 8960
         r = creator.after_upload(yt, "vid1", "UC1", "lacy", "Lacy", q)
-        self.assertEqual(r, {})
+        self.assertEqual(r, {"playlist_target": "Lacy Best Moments"})
         self.assertEqual(yt.comments, [])
         self.assertTrue(q.upload_allowed(datetime.datetime(2027, 1, 5, 1, tzinfo=UTC)) is False or q.used + 1600 <= 9000)
 

@@ -773,3 +773,7 @@ If the web app code changes later, use Deploy > Manage deployments > edit > New 
 - Lacy $30K pool closes 2027-01-21 (config `campaign_end`). After it, Lacy's 55% floor switches off automatically and learned weights decide; check https://contentrewards.com/c/campaigns and move creators to the best open per-view gaming campaigns.
 - Creator controversy or campaign rule change (e.g. YouTube excluded): remove that creator from config.yaml immediately.
 - No paying campaign: keep posting top-viewed creators; income is $0 until YPP.
+
+## Playlist and render checks added Jan 2, 2027
+- Playlist additions verify membership after a conflict and retry a limited number of times. The supervisor repairs missing playlist entries for recent public uploads while reserving quota for new uploads.
+- Before uploading, QA rejects Shorts whose final 4+ seconds have no visible face, and Shorts showing source Settings menus or Twitch Suggested interface text (Tesseract OCR). Rejected clips are replaced by the next candidate.

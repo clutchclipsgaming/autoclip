@@ -327,6 +327,105 @@ def check_performance(rep, sup, now):
             rep.lines.append(f"Performance: {len(old)} Shorts aged 3-7 days average {sum(old)/len(old):.0f} views.")
 
 
+def check_playlists(yt, rep, sup, dry, now):
+    """Verify recent uploads are in their playlists and repair missing entries within quota."""
+    if yt is None:
+        return
+    from . import creator
+    uploads = read_jsonl(UPLOADS_JSONL)
+    recent = []
+    for r in uploads:
+        t = parse_time(r.get("uploaded_at") or r.get("posted_at"))
+        # Playlists started on Jan 2. Older manual uploads were never assigned to one.
+        if r.get("video_id") and t and t >= parse_time("2027-01-02T00:00:00+00:00") \
+                and now - datetime.timedelta(days=14) < t:
+            recent.append(r)
+    if not recent:
+        return
+    saved = _load(creator.state_file("playlists.json"), {})
+    verified = sup.setdefault("playlist_verified", {})
+    active_ids = {r["video_id"] for r in recent}
+    for vid in list(verified):
+        if vid not in active_ids:
+            verified.pop(vid)
+    quota = creator.Quota(persist=not dry, now=now)
+    qday = creator.quota_day(now).date()
+    uploaded = sum(1 for r in uploads if r.get("type") != "long" and
+                   (parse_time(r.get("uploaded_at") or r.get("posted_at")) is not None) and
+                   creator.quota_day(parse_time(r.get("uploaded_at") or r.get("posted_at"))).date() == qday)
+    reserved = max(0, creator.MAX_SHORTS_PER_DAY - uploaded)
+    repaired = 0
+    checked = 0
+    problems = []
+    excluded = set(sup.get("privatized", []))
+    excluded.update(r["video_id"] for r in uploads if r.get("video_id") and r.get("privacy") not in ("public", None))
+    for r in recent:
+        vid = r["video_id"]
+        if vid in excluded:
+            continue
+        if r.get("type") == "long":
+            title = r.get("playlist_target") or r.get("playlist") or creator.WEEKLY_PLAYLIST
+        else:
+            login = r.get("streamer")
+            if not login:
+                continue
+            title = r.get("playlist_target") or r.get("playlist") or creator.playlist_title_for(login)
+            if not r.get("playlist_target") and not r.get("playlist"):
+                match = next((x for x in saved if x.lower() == f"{login} best moments".lower()), None)
+                if match:
+                    title = match
+                else:
+                    try:
+                        cfg = load_config()
+                        pool = list(cfg.get("streamers", [])) + list((cfg.get("scout") or {}).get("streamers") or creator.DEFAULT_SCOUT)
+                        display = next((x.get("display") for x in pool if x.get("login") == login), login)
+                        title = creator.playlist_title_for(login, display)
+                    except Exception:
+                        pass
+        if verified.get(vid) == title:
+            continue
+        try:
+            pid = saved.get(title)
+            checked += 1
+            if pid and creator.in_playlist(yt, pid, vid, quota):
+                verified[vid] = title
+                continue
+            if dry:
+                rep.warn(f"Playlists: {vid} is missing from '{title}'; would add it.")
+                continue
+            if repaired >= 2 or not quota.extras_allowed(creator.COST["playlist_add"] +
+                                                         (0 if pid else creator.COST["playlist_create"]), reserved, now):
+                problems.append(f"{vid} missing from '{title}' (will retry within quota)")
+                continue
+            # YouTube can take a few seconds to show a newly added playlist item.
+            if pid:
+                import time
+                time.sleep(5)
+                if creator.in_playlist(yt, pid, vid, quota):
+                    verified[vid] = title
+                    continue
+            status = yt.videos().list(part="status", id=vid).execute().get("items", [])
+            quota.charge("list")
+            if not status or status[0].get("status", {}).get("privacyStatus") != "public":
+                continue
+            repaired += 1
+            if not pid:
+                pid = creator.ensure_playlists(yt, [title], quota)[title]
+                saved[title] = pid
+            creator.add_to_playlist(yt, pid, vid, quota)
+            if creator.in_playlist(yt, pid, vid, quota):
+                verified[vid] = title
+                rep.fixed(f"added {vid} to playlist '{title}'.")
+            else:
+                problems.append(f"{vid} not yet confirmed in '{title}'")
+        except Exception as e:
+            problems.append(f"{vid}: {str(e)[:120]}")
+    if problems:
+        rep.warn("Playlists: " + "; ".join(problems))
+    elif checked:
+        rep.lines.append(f"Playlists: checked {checked} recent upload(s).")
+
+
 def check_quality(rep, sup, state, now):
     entries = [e for e in read_jsonl(qa_log_path()) if (parse_time(e.get("at")) or now) > now - datetime.timedelta(days=3)]
     rejected = [e for e in entries if not e.get("passed")]
@@ -387,6 +486,10 @@ def main():
 
     check_uploads(yt, rep, sup, a.dry_run, now)
     check_quota(rep, sup, run_info, now)
+    try:
+        check_playlists(yt, rep, sup, a.dry_run, now)
+    except Exception as e:
+        rep.warn(f"Playlist check failed: {str(e)[:120]}")
     try:
         check_performance(rep, sup, now)
     except Exception as e:

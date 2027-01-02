@@ -172,9 +172,45 @@ def ensure_playlists(yt, wanted, quota=None):
     return out
 
 
-def add_to_playlist(yt, playlist_id, video_id):
-    yt.playlistItems().insert(part="snippet", body={"snippet": {
-        "playlistId": playlist_id, "resourceId": {"kind": "youtube#video", "videoId": video_id}}}).execute()
+def in_playlist(yt, playlist_id, video_id, quota=None):
+    r = yt.playlistItems().list(part="contentDetails", playlistId=playlist_id,
+                                videoId=video_id, maxResults=50).execute()
+    if quota:
+        quota.charge("list")
+    for it in r.get("items", []):
+        cd = it.get("contentDetails") or {}
+        sn = it.get("snippet") or {}
+        if video_id in (cd.get("videoId"), (sn.get("resourceId") or {}).get("videoId")):
+            return True
+    return False
+
+
+def add_to_playlist(yt, playlist_id, video_id, quota=None):
+    """Add once. A 409 right after playlist creation can be transient, so verify membership."""
+    for attempt in range(3):
+        try:
+            yt.playlistItems().insert(part="snippet", body={"snippet": {
+                "playlistId": playlist_id, "resourceId": {"kind": "youtube#video", "videoId": video_id}}}).execute()
+            if quota:
+                quota.charge("playlist_add")
+            return
+        except Exception as e:
+            status = getattr(getattr(e, "resp", None), "status", None)
+            msg = str(e).lower()
+            retryable = status in (409, 500, 502, 503, 504) or "already exists" in msg or \
+                any(x in msg for x in ("timed out", "timeout", "connection reset"))
+            if not retryable:
+                raise
+            # The write may actually have succeeded. Never insert again without checking.
+            if in_playlist(yt, playlist_id, video_id, quota):
+                return
+            if attempt == 2:
+                raise
+            time.sleep((2, 5)[attempt])
+            if in_playlist(yt, playlist_id, video_id, quota):
+                return
+            if quota and not quota.extras_allowed(COST["playlist_add"], 0):
+                raise
 
 
 def after_upload(yt, video_id, channel_id, login, display, quota, uploads_still_planned=0, long=False,
@@ -195,11 +231,11 @@ def after_upload(yt, video_id, channel_id, login, display, quota, uploads_still_
     else:
         log(f"comment skipped for {video_id}: quota budget")
     title = WEEKLY_PLAYLIST if long else playlist_title_for(login, display)
+    result["playlist_target"] = title
     if quota.extras_allowed(COST["playlist_add"] + COST["playlist_create"], uploads_still_planned):
         try:
             pid = ensure_playlists(yt, [title], quota)[title]
-            add_to_playlist(yt, pid, video_id)
-            quota.charge("playlist_add")
+            add_to_playlist(yt, pid, video_id, quota)
             result["playlist"] = title
             log(f"added {video_id} to playlist '{title}'")
         except Exception as e:
