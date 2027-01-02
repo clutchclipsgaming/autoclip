@@ -1,13 +1,19 @@
 {
  "action_items": [],
- "active_strategy": null,
+ "active_strategy": "top_velocity",
  "auto_fixes": [],
+ "last_feedback": "Your last feedback: 👎 on Jan 2 - bot is now being pickier: only the fastest-rising top clips, to raise views per video",
  "lines": [
-  "Run health: 4 runs in 24 h, 0 failed (none).",
-  "Upload health: 1 uploads in the last 72 h are public and processed, no claims seen."
+  "Run health: 5 runs in 24 h, 0 failed (none).",
+  "Upload health: 3 uploads in the last 72 h are public and processed, no claims seen.",
+  "Quality: 0/2 renders failed QA in 3 days.",
+  "Feedback bad: top_velocity",
+  "Your last feedback: 👎 on Jan 2 - bot is now being pickier: only the fastest-rising top clips, to raise views per video",
+  "Trying now: being pickier: only the fastest-rising top clips, to raise views per video. Results checked around Jan 5 09:42 JST."
  ],
  "status": "ok",
  "summary": "Autopilot health: ok",
- "updated_at": "2027-01-01T13:32:14+00:00",
+ "trying_now": "Trying now: being pickier: only the fastest-rising top clips, to raise views per video. Results checked around Jan 5 09:42 JST.",
+ "updated_at": "2027-01-02T00:42:11+00:00",
  "uploads_paused": false
 }

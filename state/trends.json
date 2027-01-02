@@ -1,0 +1,41 @@
+{
+ "streamers": [
+  {
+   "clips_24h": 30,
+   "display": "Stable Ronaldo",
+   "login": "stableronaldo",
+   "velocity": 150.3
+  },
+  {
+   "clips_24h": 30,
+   "display": "CaseOh",
+   "login": "caseoh_",
+   "velocity": 53.8
+  },
+  {
+   "clips_24h": 30,
+   "display": "Jynxzi",
+   "login": "jynxzi",
+   "velocity": 35.0
+  },
+  {
+   "clips_24h": 30,
+   "display": "Kai Cenat",
+   "login": "kaicenat",
+   "velocity": 7.3
+  },
+  {
+   "clips_24h": 16,
+   "display": "Adapt",
+   "login": "adapt",
+   "velocity": 1.8
+  },
+  {
+   "clips_24h": 14,
+   "display": "Fanum",
+   "login": "fanum",
+   "velocity": 1.7
+  }
+ ],
+ "updated_at": "2027-01-02T00:40:44+00:00"
+}

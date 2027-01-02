@@ -1,0 +1,23 @@
+{
+ "chosen_slots_utc": [
+  0,
+  2
+ ],
+ "learned_this_week": "What the bot learned this week: best length: 35-50; posting slots: 00:00 UTC and 02:00 UTC; future campaign ideas: Stable Ronaldo (150 clip views/hour), CaseOh (54 clip views/hour).",
+ "promising_streamers": [
+  {
+   "clips_24h": 30,
+   "display": "Stable Ronaldo",
+   "login": "stableronaldo",
+   "velocity": 150.3
+  },
+  {
+   "clips_24h": 30,
+   "display": "CaseOh",
+   "login": "caseoh_",
+   "velocity": 53.8
+  }
+ ],
+ "slot_scores": {},
+ "updated_at": "2027-01-02T00:40:44+00:00"
+}

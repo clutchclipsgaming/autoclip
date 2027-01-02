@@ -1,128 +1,194 @@
 {
  "features": {
-  "caption_style": {},
+  "caption_style": {
+   "two_line_subtitle": {
+    "avg_views": 4.0,
+    "avg_views_per_day": 4.337,
+    "count": 1,
+    "score": 135.506,
+    "views": 4
+   }
+  },
   "hook_style": {
    "top_yellow": {
-    "avg_views": 571.0,
-    "avg_views_per_day": 516.474,
-    "count": 1,
-    "score": 516.474,
-    "views": 571
+    "avg_views": 538.5,
+    "avg_views_per_day": 266.676,
+    "count": 2,
+    "score": 266.676,
+    "views": 1077
    }
   },
   "hook_type": {
    "curiosity": {
-    "avg_views": 571.0,
-    "avg_views_per_day": 516.474,
-    "count": 1,
-    "score": 516.474,
-    "views": 571
+    "avg_views": 538.5,
+    "avg_views_per_day": 266.676,
+    "count": 2,
+    "score": 266.676,
+    "views": 1077
    }
   },
   "length": {
-   "35-50": {
-    "avg_views": 571.0,
-    "avg_views_per_day": 516.474,
+   "12-20": {
+    "avg_views": 4.0,
+    "avg_views_per_day": 4.337,
     "count": 1,
-    "score": 516.474,
-    "views": 571
+    "score": 135.506,
+    "views": 4
+   },
+   "35-50": {
+    "avg_views": 1073.0,
+    "avg_views_per_day": 529.015,
+    "count": 1,
+    "score": 397.846,
+    "views": 1073
    }
   },
-  "tag_set": {},
-  "title_template": {}
+  "tag_set": {
+   "shorts_discovery": {
+    "avg_views": 4.0,
+    "avg_views_per_day": 4.337,
+    "count": 1,
+    "score": 135.506,
+    "views": 4
+   }
+  },
+  "title_template": {
+   "streamer_question": {
+    "avg_views": 4.0,
+    "avg_views_per_day": 4.337,
+    "count": 1,
+    "score": 135.506,
+    "views": 4
+   }
+  }
  },
  "metric": "views per day, age floored to 12 hours",
  "streamers": {
   "lacy": {
-   "avg_views": 285.5,
-   "avg_views_per_day": 258.237,
-   "count": 2,
-   "views": 571
+   "avg_views": 271.5,
+   "avg_views_per_day": 135.081,
+   "count": 4,
+   "views": 1086
   },
   "yourragegaming": {
-   "avg_views": 1.0,
-   "avg_views_per_day": 0.905,
+   "avg_views": 4.0,
+   "avg_views_per_day": 1.972,
    "count": 1,
-   "views": 1
+   "views": 4
   }
  },
- "updated_at": "2027-01-01T02:32:01+00:00",
+ "updated_at": "2027-01-02T00:40:44+00:00",
  "videos": {
   "-FzL2NXtUP8": {
-   "age_hours": 2.53,
+   "age_hours": 24.68,
    "comments": 0,
-   "eligible": false,
+   "eligible": true,
    "likes": 0,
    "posted_at": "2027-01-01",
    "privacy": "public",
-   "score": 0.0,
+   "score": 4.0,
    "streamer": "",
    "style": {},
-   "views": 0
+   "views": 4,
+   "views_24h": 4,
+   "views_72h": null
+  },
+  "5Ni1vnSCoQY": {
+   "age_hours": 22.14,
+   "comments": 0,
+   "eligible": true,
+   "likes": 0,
+   "posted_at": "2027-01-01T02:32:38+00:00",
+   "privacy": "public",
+   "score": 4.337,
+   "streamer": "lacy",
+   "style": {
+    "caption_style": "two_line_subtitle",
+    "combo": "curiosity|top_yellow|two_line_subtitle|12-20",
+    "hook_style": "top_yellow",
+    "hook_type": "curiosity",
+    "length": "12-20",
+    "selection": "exploit",
+    "tag_set": "shorts_discovery",
+    "title_template": "streamer_question"
+   },
+   "views": 4,
+   "views_24h": null,
+   "views_72h": null
   },
   "HZbjDCu-IOo": {
-   "age_hours": 26.53,
+   "age_hours": 48.68,
    "comments": 0,
    "eligible": true,
    "likes": 0,
    "posted_at": "2026-12-31",
    "privacy": "public",
-   "score": 0.905,
+   "score": 1.972,
    "streamer": "yourragegaming",
    "style": {},
-   "views": 1
+   "views": 4,
+   "views_24h": null,
+   "views_72h": null
   },
   "eiCp4mRcnSc": {
-   "age_hours": 2.53,
+   "age_hours": 24.68,
    "comments": 0,
-   "eligible": false,
+   "eligible": true,
    "likes": 0,
    "posted_at": "2027-01-01",
    "privacy": "public",
-   "score": 2.0,
+   "score": 5.0,
    "streamer": "lacy",
    "style": {},
-   "views": 1
+   "views": 5,
+   "views_24h": 5,
+   "views_72h": null
   },
   "n-2Nb8e57FU": {
-   "age_hours": 26.53,
+   "age_hours": 48.68,
    "comments": 0,
    "eligible": true,
    "likes": 0,
    "posted_at": "2026-12-31",
    "privacy": "public",
-   "score": 0.0,
+   "score": 1.972,
    "streamer": "lacy",
    "style": {},
-   "views": 0
+   "views": 4,
+   "views_24h": null,
+   "views_72h": null
   },
   "oaIgMgQJz-0": {
-   "age_hours": 26.53,
+   "age_hours": 48.68,
    "comments": 0,
    "eligible": true,
-   "likes": 3,
+   "likes": 6,
    "posted_at": "2026-12-31",
    "privacy": "public",
-   "score": 516.474,
+   "score": 529.015,
    "streamer": "lacy",
    "style": {
     "hook_style": "top_yellow",
     "hook_type": "curiosity",
     "length": "35-50"
    },
-   "views": 571
+   "views": 1073,
+   "views_24h": null,
+   "views_72h": null
   },
   "p-t7e2pFXGg": {
-   "age_hours": 2.53,
+   "age_hours": 24.68,
    "comments": 0,
-   "eligible": false,
+   "eligible": true,
    "likes": 0,
    "posted_at": "2027-01-01",
    "privacy": "public",
-   "score": 2.0,
+   "score": 5.0,
    "streamer": "",
    "style": {},
-   "views": 1
+   "views": 5,
+   "views_24h": 5,
+   "views_72h": null
   }
  }
 }

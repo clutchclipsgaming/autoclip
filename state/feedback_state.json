@@ -1,3 +1,21 @@
 {
- "seen": []
+ "active": {
+  "since": "2027-01-02T00:42:11+00:00",
+  "strategy": "top_velocity",
+  "until": "2027-01-05T00:42:11+00:00"
+ },
+ "last_change_at": "2027-01-02T00:42:11+00:00",
+ "last_feedback": {
+  "fb": "bad",
+  "note": null,
+  "result": "top_velocity",
+  "ts": "2027-01-01T23:45:48+00:00"
+ },
+ "rotation_index": 1,
+ "seen": [
+  "bad|2027-01-01T23:45:48.937Z"
+ ],
+ "tried": [
+  "top_velocity"
+ ]
 }

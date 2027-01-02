@@ -4,12 +4,12 @@
   "slots": [],
   "styles": {}
  },
- "feedback_strategy": null,
+ "feedback_strategy": "top_velocity",
  "max_shorts_per_day": null,
  "quality_tighten": false,
  "retried": {},
  "skip_hook_styles": [],
  "suppression_mode": false,
- "updated_at": "2027-01-01T13:32:14+00:00",
+ "updated_at": "2027-01-02T00:42:11+00:00",
  "uploads_paused": false
 }
